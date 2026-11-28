@@ -1,0 +1,357 @@
+// WebGL drawing: one shader, one mesh for the valley, and small dynamic meshes
+// rebuilt each frame for light bridges, sunbeams, the tide and the player.
+// Matrices are the four-by-four kind a camera needs, written out here so the
+// game stays a handful of files with no library.
+
+import { B, BLOCK_DEFS, CHASM_Z0, CHASM_Z1, DIRS, H, W, D } from './world.js';
+
+const FOG_COLOR = [0.91, 0.66, 0.44];
+
+function perspective(fovDeg, aspect, near, far) {
+  const f = 1 / Math.tan((fovDeg * Math.PI) / 360);
+  const nf = 1 / (near - far);
+  return new Float32Array([
+    f / aspect, 0, 0, 0,
+    0, f, 0, 0,
+    0, 0, (far + near) * nf, -1,
+    0, 0, 2 * far * near * nf, 0,
+  ]);
+}
+
+function lookAt(eye, target, up) {
+  let zx = eye[0] - target[0], zy = eye[1] - target[1], zz = eye[2] - target[2];
+  let len = Math.hypot(zx, zy, zz) || 1;
+  zx /= len; zy /= len; zz /= len;
+  let xx = up[1] * zz - up[2] * zy;
+  let xy = up[2] * zx - up[0] * zz;
+  let xz = up[0] * zy - up[1] * zx;
+  len = Math.hypot(xx, xy, xz) || 1;
+  xx /= len; xy /= len; xz /= len;
+  const yx = zy * xz - zz * xy;
+  const yy = zz * xx - zx * xz;
+  const yz = zx * xy - zy * xx;
+  // Column-major: each row of the rotation (x, y, z axes) starts at 0, 4 and 8.
+  return new Float32Array([
+    xx, yx, zx, 0,
+    xy, yy, zy, 0,
+    xz, yz, zz, 0,
+    -(xx * eye[0] + xy * eye[1] + xz * eye[2]),
+    -(yx * eye[0] + yy * eye[1] + yz * eye[2]),
+    -(zx * eye[0] + zy * eye[1] + zz * eye[2]),
+    1,
+  ]);
+}
+
+const VERTEX_SHADER = `
+attribute vec3 aPos;
+attribute vec3 aColor;
+uniform mat4 uView;
+uniform mat4 uProj;
+varying vec3 vColor;
+varying float vFog;
+void main() {
+  vec4 view = uView * vec4(aPos, 1.0);
+  gl_Position = uProj * view;
+  vColor = aColor;
+  vFog = clamp((-view.z - 22.0) / 66.0, 0.0, 1.0);
+}`;
+
+const FRAGMENT_SHADER = `
+precision mediump float;
+uniform vec3 uTint;
+uniform float uAlpha;
+uniform vec3 uFog;
+varying vec3 vColor;
+varying float vFog;
+void main() {
+  vec3 c = mix(vColor * uTint, uFog, vFog * 0.8);
+  gl_FragColor = vec4(c, uAlpha);
+}`;
+
+const FACE_SHADE = [0.9, 0.7, 1.0, 0.5, 0.82, 0.64];
+
+// A stable per-block jitter keeps flat-coloured voxels from looking like paint.
+function blockJitter(x, y, z) {
+  const n = Math.sin(x * 12.9898 + y * 78.233 + z * 37.719) * 43758.5453;
+  return 0.93 + (n - Math.floor(n)) * 0.14;
+}
+const FACE_CORNERS = [
+  [[1, 0, 1], [1, 0, 0], [1, 1, 0], [1, 1, 1]], // +x
+  [[0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0]], // -x
+  [[0, 1, 1], [1, 1, 1], [1, 1, 0], [0, 1, 0]], // +y
+  [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]], // -y
+  [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]], // +z
+  [[1, 0, 0], [0, 0, 0], [0, 1, 0], [1, 1, 0]], // -z
+];
+
+class MeshBuilder {
+  constructor() {
+    this.positions = [];
+    this.colors = [];
+  }
+
+  get count() {
+    return this.positions.length / 3;
+  }
+
+  quad(p0, p1, p2, p3, color) {
+    for (const [a, b, c] of [[p0, p1, p2], [p0, p2, p3]]) {
+      for (const v of [a, b, c]) {
+        this.positions.push(v[0], v[1], v[2]);
+        this.colors.push(color[0], color[1], color[2]);
+      }
+    }
+  }
+
+  /** A whole box, optionally turned about y, sized in blocks and centred on a cell centre. */
+  box(cx, cy, cz, sx, sy, sz, color, rotY = 0, shade = 1) {
+    const cos = Math.cos(rotY), sin = Math.sin(rotY);
+    const point = (lx, ly, lz) => {
+      const x = lx * sx, z = lz * sz;
+      return [cx + x * cos - z * sin, cy + ly * sy, cz + x * sin + z * cos];
+    };
+    for (let f = 0; f < 6; f++) {
+      const pts = FACE_CORNERS[f].map(([x, y, z]) => point(x - 0.5, y - 0.5, z - 0.5));
+      const s = FACE_SHADE[f] * shade;
+      this.quad(pts[0], pts[1], pts[2], pts[3], [color[0] * s, color[1] * s, color[2] * s]);
+    }
+  }
+}
+
+export class Renderer {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.gl = canvas.getContext('webgl', { antialias: true, alpha: true, premultipliedAlpha: false });
+    if (!this.gl) throw new Error('WebGL is not available in this browser');
+    const gl = this.gl;
+    this.program = this.createProgram(VERTEX_SHADER, FRAGMENT_SHADER);
+    this.loc = {
+      aPos: gl.getAttribLocation(this.program, 'aPos'),
+      aColor: gl.getAttribLocation(this.program, 'aColor'),
+      uView: gl.getUniformLocation(this.program, 'uView'),
+      uProj: gl.getUniformLocation(this.program, 'uProj'),
+      uTint: gl.getUniformLocation(this.program, 'uTint'),
+      uAlpha: gl.getUniformLocation(this.program, 'uAlpha'),
+      uFog: gl.getUniformLocation(this.program, 'uFog'),
+    };
+    this.staticBuffer = gl.createBuffer();
+    this.staticCount = 0;
+    this.glowBuffer = gl.createBuffer();
+    this.glowCount = 0;
+    this.playerBuffer = gl.createBuffer();
+    this.playerCount = 0;
+    gl.enable(gl.DEPTH_TEST);
+    gl.clearColor(0, 0, 0, 0);
+  }
+
+  createProgram(vsSource, fsSource) {
+    const gl = this.gl;
+    const compile = (type, source) => {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, source);
+      gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+        throw new Error(gl.getShaderInfoLog(shader) ?? 'shader failed');
+      }
+      return shader;
+    };
+    const program = gl.createProgram();
+    gl.attachShader(program, compile(gl.VERTEX_SHADER, vsSource));
+    gl.attachShader(program, compile(gl.FRAGMENT_SHADER, fsSource));
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      throw new Error(gl.getProgramInfoLog(program) ?? 'program failed');
+    }
+    return program;
+  }
+
+  resize(width, height) {
+    const gl = this.gl;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const w = Math.max(1, Math.floor(width * dpr));
+    const h = Math.max(1, Math.floor(height * dpr));
+    if (this.canvas.width !== w || this.canvas.height !== h) {
+      this.canvas.width = w;
+      this.canvas.height = h;
+    }
+    gl.viewport(0, 0, w, h);
+    this.aspect = w / h;
+  }
+
+  /** Rebuild the valley's opaque mesh: only the faces you could see are emitted. */
+  rebuildStatic(world) {
+    const mesh = new MeshBuilder();
+    for (let y = 0; y < H; y++) {
+      for (let z = 0; z < D; z++) {
+        for (let x = 0; x < W; x++) {
+          const id = world.get(x, y, z);
+          if (id === B.AIR) continue;
+          const def = BLOCK_DEFS[id];
+          if (!def) continue;
+          const jitter = blockJitter(x, y, z);
+          if (id === B.MIRROR) {
+            const face = DIRS[world.facingAt(x, y, z)] ?? DIRS[4];
+            const alongX = face.x !== 0;
+            const sx = alongX ? 0.16 : 0.94;
+            const sz = alongX ? 0.94 : 0.16;
+            mesh.box(x + 0.5, y + 0.5, z + 0.5, sx, 0.94, sz, def.color, 0, jitter);
+            continue;
+          }
+          if (id === B.PRISM) {
+            mesh.box(x + 0.5, y + 0.5, z + 0.5, 0.62, 0.62, 0.62, def.color, 0, 1.15 * jitter);
+            continue;
+          }
+          if (id === B.CRYSTAL || id === B.LANTERN) {
+            mesh.box(x + 0.5, y + 0.5, z + 0.5, 0.58, 0.7, 0.58, def.color, 0, 1.2 * jitter);
+            continue;
+          }
+          let tint = blockJitter(x, y, z);
+          if (id === B.ORE) tint *= 1.08;
+          if (id === B.TURF || id === B.LEAF) {
+            // Broad meadow patches, so the valley floor is fields rather than paint.
+            tint *= 1.04 + Math.sin(x * 0.31 + 1.2) * Math.sin(z * 0.27) * 0.07;
+          }
+          for (let f = 0; f < 6; f++) {
+            const d = DIRS[f];
+            const neighbour = world.get(x + d.x, y + d.y, z + d.z);
+            if (BLOCK_DEFS[neighbour] && BLOCK_DEFS[neighbour].opaque) continue;
+            const s = FACE_SHADE[f] * tint;
+            const corners = FACE_CORNERS[f].map(([cx, cy, cz]) => [x + cx, y + cy, z + cz]);
+            mesh.quad(corners[0], corners[1], corners[2], corners[3], [
+              def.color[0] * s,
+              def.color[1] * s,
+              def.color[2] * s,
+            ]);
+          }
+        }
+      }
+    }
+    this.upload(this.staticBuffer, mesh);
+    this.staticCount = mesh.count;
+    world.dirty = false;
+  }
+
+  upload(buffer, mesh) {
+    const gl = this.gl;
+    const data = new Float32Array(mesh.positions.length + mesh.colors.length);
+    // Interleave: pos(3) then color(3) per vertex.
+    for (let i = 0; i < mesh.count; i++) {
+      data[i * 6] = mesh.positions[i * 3];
+      data[i * 6 + 1] = mesh.positions[i * 3 + 1];
+      data[i * 6 + 2] = mesh.positions[i * 3 + 2];
+      data[i * 6 + 3] = mesh.colors[i * 3];
+      data[i * 6 + 4] = mesh.colors[i * 3 + 1];
+      data[i * 6 + 5] = mesh.colors[i * 3 + 2];
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
+  }
+
+  drawMesh(buffer, count, camera, tint, alpha) {
+    if (!count) return;
+    const gl = this.gl;
+    const view = lookAt(camera.eye, camera.target, [0, 1, 0]);
+    const proj = perspective(camera.fov ?? 58, this.aspect, 0.1, 220);
+    gl.useProgram(this.program);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.enableVertexAttribArray(this.loc.aPos);
+    gl.vertexAttribPointer(this.loc.aPos, 3, gl.FLOAT, false, 24, 0);
+    gl.enableVertexAttribArray(this.loc.aColor);
+    gl.vertexAttribPointer(this.loc.aColor, 3, gl.FLOAT, false, 24, 12);
+    gl.uniformMatrix4fv(this.loc.uView, false, view);
+    gl.uniformMatrix4fv(this.loc.uProj, false, proj);
+    gl.uniform3fv(this.loc.uTint, tint);
+    gl.uniform1f(this.loc.uAlpha, alpha);
+    gl.uniform3fv(this.loc.uFog, FOG_COLOR);
+    gl.drawArrays(gl.TRIANGLES, 0, count);
+  }
+
+  /** Light bridges, sunbeams and the tide: bright, blended, drawn after the valley. */
+  drawGlow(scene) {
+    const mesh = new MeshBuilder();
+    const time = scene.time ?? 0;
+    const pulse = 0.85 + 0.15 * Math.sin(time * 4.5);
+
+    for (const key of scene.bridges) {
+      const x = key % W;
+      const z = Math.floor(key / W) % D;
+      const y = Math.floor(key / (W * D));
+      const alpha = 0.5 + 0.12 * Math.sin(time * 2.2 + x * 0.7 + z * 0.5);
+      mesh.box(x + 0.5, y + 0.92, z + 0.5, 1, 0.1, 1, [0.55, 0.95, 0.92], 0, alpha + 0.55);
+      mesh.box(x + 0.5, y + 0.42, z + 0.5, 0.82, 0.74, 0.82, [0.3, 0.72, 0.8], 0, 0.9);
+    }
+    for (const cell of scene.beamCells) {
+      const [x, y, z] = cell;
+      mesh.box(x + 0.5, y + 0.5, z + 0.5, 0.3, 0.3, 0.3, [1.0, 0.92, 0.6], 0, pulse + 0.4);
+    }
+    // The six Sun Relics, floating over their pillars; a lit one throws a shaft
+    // of daylight up out of the gorge.
+    for (const relic of scene.relics ?? []) {
+      const bob = Math.sin(time * 1.8 + relic.index * 1.7) * 0.08;
+      const cy = relic.y + bob;
+      if (relic.state === 'lit') {
+        mesh.box(relic.x, cy, relic.z, 0.62, 0.62, 0.62, [1.0, 0.9, 0.5], 0.6 + time * 0.5, 1.6);
+        mesh.box(relic.x, cy, relic.z, 1.7, 1.7, 1.7, [1.0, 0.8, 0.32], 0, 0.62);
+        mesh.box(relic.x, 18 - (18 - cy) / 2, relic.z, 0.42, 18 - cy, 0.42, [1.0, 0.84, 0.4], 0, 0.55);
+      } else if (relic.state === 'taken') {
+        mesh.box(relic.x, cy - 0.2, relic.z, 0.42, 0.42, 0.42, [0.22, 0.12, 0.3], 0.4, 0.9);
+      } else {
+        mesh.box(relic.x, cy, relic.z, 0.45, 0.45, 0.45, [0.72, 0.66, 0.9], 0.5 + time * 0.4, 1.05);
+      }
+    }
+
+    // The tide: one dark swell across the gorge, with a brighter lip along each
+    // wall so the waterline reads from far away.
+    const level = scene.tideLevel;
+    const swell = Math.sin(time * 1.4) * 0.05;
+    mesh.box((3 + (W - 4)) / 2, level - 0.45 + swell, (CHASM_Z0 + CHASM_Z1 + 1) / 2,
+      W - 7, 0.9, CHASM_Z1 - CHASM_Z0 + 1.1, [0.3, 0.13, 0.47], 0, 1);
+    mesh.box((3 + (W - 4)) / 2, level + 0.06 + swell, (CHASM_Z0 + CHASM_Z1 + 1) / 2,
+      W - 7, 0.1, CHASM_Z1 - CHASM_Z0 + 1.15, [0.66, 0.4, 0.95], 0, 1.2);
+
+    this.upload(this.glowBuffer, mesh);
+    this.glowCount = mesh.count;
+    const gl = this.gl;
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+    this.drawMesh(this.glowBuffer, this.glowCount, scene.camera, [1, 1, 1], 0.92);
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+  }
+
+  drawPlayer(scene) {
+    const p = scene.player;
+    const mesh = new MeshBuilder();
+    const yaw = p.yaw;
+    const swing = Math.sin(p.walkPhase) * 0.28;
+    const lift = p.onGround ? 0 : 0.06;
+    const base = [p.x, p.y, p.z];
+    const put = (dx, dy, dz, sx, sy, sz, color, shade = 1) => {
+      const cos = Math.cos(yaw), sin = Math.sin(yaw);
+      mesh.box(base[0] + dx * cos - dz * sin, base[1] + dy + lift, base[2] + dx * sin + dz * cos,
+        sx, sy, sz, color, yaw, shade);
+    };
+    // Boots, legs, tunic, arms, scarf, head: a valley walker in warm cloth.
+    put(-0.16, 0.24 + swing * 0.12, 0, 0.22, 0.48, 0.24, [0.72, 0.42, 0.24]);
+    put(0.16, 0.24 - swing * 0.12, 0, 0.22, 0.48, 0.24, [0.72, 0.42, 0.24]);
+    put(0, 0.86, 0, 0.56, 0.7, 0.34, [0.93, 0.86, 0.68]);
+    put(-0.36, 0.92 - swing * 0.18, 0, 0.16, 0.6, 0.2, [0.9, 0.79, 0.6]);
+    put(0.36, 0.92 + swing * 0.18, 0, 0.16, 0.6, 0.2, [0.9, 0.79, 0.6]);
+    put(0, 1.24, 0, 0.5, 0.12, 0.4, [0.83, 0.36, 0.28]);
+    put(0, 1.5, 0, 0.44, 0.44, 0.44, [0.96, 0.78, 0.6], 1.02);
+    put(0, 1.56, -0.24, 0.46, 0.16, 0.12, [0.99, 0.95, 0.78], 1.05);
+    this.upload(this.playerBuffer, mesh);
+    this.playerCount = mesh.count;
+    this.drawMesh(this.playerBuffer, this.playerCount, scene.camera, [1, 1, 1], 1);
+  }
+
+  render(scene) {
+    const gl = this.gl;
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    if (scene.world.dirty) this.rebuildStatic(scene.world);
+    this.drawMesh(this.staticBuffer, this.staticCount, scene.camera, [1, 1, 1], 1);
+    this.drawGlow(scene);
+    if (scene.showPlayer !== false) this.drawPlayer(scene);
+  }
+}
