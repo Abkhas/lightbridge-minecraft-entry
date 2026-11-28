@@ -54,7 +54,7 @@ export function stageShot(name, game) {
     game.counts.prism = 8;
     game.counts.crystal = 4;
     stand(game, 24.6, 16.6, Math.PI, -0.2);
-    game.fixedCamera = camera(game, [23.5, 15.5, 9], [25, 8, 26]);
+    game.fixedCamera = camera(game, [28.5, 19, 6], [23, 7, 26]);
     game.toast = { text: `${game.relics.litCount} relics drink · the tide is at six`, time: 3.4 };
     return;
   }
