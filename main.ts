@@ -1,43 +1,64 @@
-// LIGHTBRIDGE's hand-in program (Node 22, standard library only): the game is this directory's
-// game/ folder, plain static files a desktop browser loads offline (game/index.html and its ES
-// modules, no library and no network request), and this program hands it in. It copies game/ and
-// screenshots/ from beside this file to /output and writes /output/dossier.json, the summary the
-// judge reads, with the vendored make.fun library.
+// Submission builder for LIGHTBRIDGE.
 //
-// LIGHTBRIDGE is a 3D voxel valley at golden hour: mine sun crystals, turn mirrors to bend the
-// sunlight, link two prisms to harden a beam into a walkable light bridge, and cross the gorge to
-// the six Sun Relics before the dark tide rises and swallows them. The title screen, the HUD, the
-// win and the loss are all in game/, and the four screenshots in screenshots/ are renders of it
-// (the first by name is the cover).
+// The deliverable is a plain folder: game/ (static ES modules the browser runs with no network and
+// no engine), screenshots/ (the four JPEGs the judges see) and dossier.json (the machine-readable
+// summary produced by the vendored make.fun library). This script assembles that folder and then
+// gets out of the way.
 //
-// Serve it locally with `node serve.ts`, then open http://localhost:8080.
-// Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
-//   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
+// The judge regenerates dossier.json with the same vendor/makefun-game.ts, so the caps below are
+// copied from its gate: only text_max_bytes changes the dossier's contents, while the rest merely
+// reject a submission the judge would also reject.
+//
+// Usage:
+//   node serve.ts                        play the game locally
+//   MAKEFUN_OUTPUT_DIR=out node main.ts  assemble the submission into ./out
+//   node main.ts                         assemble it into /output (the judge's own path)
 
 import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildDossier } from './vendor/makefun-game.ts';
+import { DossierError, buildDossier, type DossierCaps } from './vendor/makefun-game.ts';
 
-const here = fileURLToPath(new URL('.', import.meta.url));
-const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+// Source tree is wherever this script lives, so it works from any current directory.
+const projectRoot = dirname(fileURLToPath(import.meta.url));
 
-mkdirSync(out, { recursive: true });
-cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
-mkdirSync(join(out, 'screenshots'), { recursive: true });
-if (existsSync(join(here, 'screenshots'))) cpSync(join(here, 'screenshots'), join(out, 'screenshots'), { recursive: true });
+// Outside the grading container there is no /output, so allow an override for local builds.
+const targetRoot = process.env.MAKEFUN_OUTPUT_DIR || '/output';
 
-// The scorer's own caps (reference/gate.json): only text_max_bytes shapes the bytes; the others refuse an entry the
-// scorer would refuse (more than 4 screenshots or one over 256 KiB; more than 993 files in game/ or 48 MiB of game
-// files, in all, or a path under game/ over 1000 bytes: game/ counts beside /output's own 1000-entry cap, its
-// screenshots/ and dossier.json).
-writeFileSync(
-  join(out, 'dossier.json'),
-  buildDossier(out, {
-    text_max_bytes: 163840,
-    screenshots: { max: 4, max_bytes: 262144 },
-    game_max_files: 993,
-    game_max_bytes: 50331648,
-    game_path_max_bytes: 1000,
-  }),
-);
+// The gate limits a valid entry must respect; see vendor/makefun-game.ts for what each one counts.
+const gateCaps: DossierCaps = {
+  text_max_bytes: 163840,
+  screenshots: { max: 4, max_bytes: 262144 },
+  game_max_files: 993,
+  game_max_bytes: 50331648,
+  game_path_max_bytes: 1000,
+};
+
+// Copies a directory only if it actually exists, so a missing screenshots/ never turns into an
+// empty one that the dossier then complains about.
+function copyIfPresent(name: string, destination: string): void {
+  const source = join(projectRoot, name);
+  if (!existsSync(source)) return;
+  cpSync(source, join(destination, name), { recursive: true });
+}
+
+function assemble(): void {
+  mkdirSync(targetRoot, { recursive: true });
+
+  copyIfPresent('game', targetRoot);
+  copyIfPresent('screenshots', targetRoot);
+
+  const dossier = buildDossier(targetRoot, gateCaps);
+  writeFileSync(join(targetRoot, 'dossier.json'), dossier);
+}
+
+try {
+  assemble();
+  console.log(`LIGHTBRIDGE submission assembled in ${targetRoot}`);
+  process.exit(0);
+} catch (cause) {
+  // A DossierError already explains which limit or which file the gate refused.
+  const detail = cause instanceof DossierError ? `${cause.message} (limit: ${cause.limit ?? 'input'})` : String(cause);
+  console.error(`main.ts: submission could not be built: ${detail}`);
+  process.exit(1);
+}
