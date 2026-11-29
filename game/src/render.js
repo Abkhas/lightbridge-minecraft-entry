@@ -353,6 +353,17 @@ export class Renderer {
     mesh.box(TOWER.x + 0.5, flameY, TOWER.z + 0.5, 0.7, 1.1, 0.7, [1.0, 0.72, 0.34], 0.5 + time * 0.4, 1.9);
     mesh.box(TOWER.x + 0.5, flameY + 0.9, TOWER.z + 0.5, 0.36, 0.8, 0.36, [1.0, 0.55, 0.2], 0.4 - time * 0.3, 1.7);
 
+    // Sun Shards: a bright shard bobbing where the valley hides it, waiting to
+    // be walked into. Collected ones stop drawing.
+    for (const shard of scene.shards ?? []) {
+      if (shard.collected) continue;
+      mesh.fog = plateauMix(shard.z);
+      const bob = Math.sin(time * 2.1 + shard.x) * 0.12;
+      mesh.box(shard.x, shard.y + bob, shard.z, 0.34, 0.62, 0.34,
+        [1.0, 0.88, 0.45], time * 1.1 + shard.z, 1.9);
+      mesh.box(shard.x, shard.y + bob, shard.z, 0.95, 0.95, 0.95, [1.0, 0.78, 0.3], 0, 0.5);
+    }
+
     // Weather: named motes drifting with the current condition, each carrying
     // the air of the biome it is over. Still Hush simply has none.
     const weather = scene.weather;
@@ -367,6 +378,20 @@ export class Renderer {
         const y = wrap(ry * span - time * weather.fall, span) - 3;
         mesh.fog = plateauMix(z);
         mesh.box(x, y, z, weather.size, weather.size, weather.size, weather.color, i * 0.7, weather.brightness);
+      }
+      // Cinder Wind also rains embers: fast, long streaks the motes alone cannot
+      // read as, so the phase is felt as well as named.
+      if (weather.emberRain) {
+        for (let i = 0; i < 110; i++) {
+          const rx = hash(i * 3.17 + 0.8);
+          const rz = hash(i * 5.31 + 2.4);
+          const ry = hash(i * 7.71 + 4.1);
+          const x = wrap(rx * W + time * 2.4, W);
+          const z = wrap(rz * D + time * 1.1, D);
+          const y = wrap(ry * (H + 10) - time * 9, H + 10) - 4;
+          mesh.fog = plateauMix(z);
+          mesh.box(x, y, z, 0.07, 0.5, 0.07, [1.0, 0.48, 0.18], 0, 1.4);
+        }
       }
     }
 

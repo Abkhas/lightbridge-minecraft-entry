@@ -46,6 +46,21 @@ export class Relics {
     return newly;
   }
 
+  /** The dark drinks one lit relic: a later day starts by dimming them one by one. */
+  dim(index) {
+    if (index >= 0 && this.state[index] === 'lit') {
+      this.state[index] = 'dark';
+      return true;
+    }
+    return false;
+  }
+
+  get litIndices() {
+    const lit = [];
+    this.state.forEach((state, i) => { if (state === 'lit') lit.push(i); });
+    return lit;
+  }
+
   /** The lowest relic the tide has not claimed and the light has not reached. */
   lowestDark() {
     let best = -1;

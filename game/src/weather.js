@@ -55,6 +55,8 @@ export const WEATHERS = [
     size: 0.075,
     brightness: 1.05,
     color: [1.0, 0.58, 0.3],
+    // Embers fall as visible rain, and the wind hurries the tide along with it.
+    emberRain: true,
   },
 ];
 

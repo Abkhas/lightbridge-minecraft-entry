@@ -23,6 +23,7 @@ export class Input {
     this.mouseDY = 0;
     this.locked = false;
     this.enabled = false;
+    this.pointer = { x: -1, y: -1 };
 
     window.addEventListener('keydown', (event) => {
       if (event.repeat) return;
@@ -38,6 +39,7 @@ export class Input {
 
     canvas.addEventListener('mousedown', (event) => {
       if (!this.enabled) return;
+      this.pointer = { x: event.clientX, y: event.clientY };
       if (!this.locked && event.button === 0) {
         if (canvas.requestPointerLock) canvas.requestPointerLock();
       }

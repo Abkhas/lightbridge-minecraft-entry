@@ -16,6 +16,21 @@ const DARK = 'rgba(26, 17, 38, 0.66)';
 const VIOLET = '#7a52a8';
 const CYAN = '#9df3ea';
 
+function formatTime(seconds) {
+  const whole = Math.max(0, Math.floor(seconds));
+  return `${String(Math.floor(whole / 60)).padStart(2, '0')}:${String(whole % 60).padStart(2, '0')}`;
+}
+
+/** Where the three boon cards sit, shared by the drawing and the click handler. */
+export function boonCardRects(width, height) {
+  const cardW = 300;
+  const cardH = 208;
+  const gap = 28;
+  const left = width / 2 - (cardW * 3 + gap * 2) / 2;
+  const y = height / 2 - 52;
+  return [0, 1, 2].map((i) => ({ x: left + i * (cardW + gap), y, w: cardW, h: cardH }));
+}
+
 export const HOTBAR = [
   { id: 'crystal', name: 'Sun Crystal', key: '1' },
   { id: 'mirror', name: 'Mirror', key: '2' },
@@ -42,6 +57,24 @@ function label(ctx, text, x, y, size, color, align = 'left', weight = 600) {
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = color;
   ctx.fillText(text, x, y);
+}
+
+function wrapLabel(ctx, text, x, y, size, color, maxWidth, lineHeight = 20) {
+  const words = text.split(' ');
+  const lines = [];
+  let line = '';
+  ctx.font = `500 ${size}px "Segoe UI", system-ui, -apple-system, sans-serif`;
+  for (const word of words) {
+    const test = line ? `${line} ${word}` : word;
+    if (line && ctx.measureText(test).width > maxWidth) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = test;
+    }
+  }
+  if (line) lines.push(line);
+  lines.forEach((entry, i) => label(ctx, entry, x, y + i * lineHeight, size, color, 'center', 500));
 }
 
 function relicDiamond(ctx, cx, cy, r, state) {
@@ -245,11 +278,26 @@ export function drawHUD(ctx, game) {
     relicDiamond(ctx, 190 + i * 24, 64, 10, game.relics.state[i]);
   }
 
+  // The day, the clock and the score: the run is a sequence of days now.
+  panel(ctx, 24, 112, 320, 68, 12);
+  label(ctx, `DAY ${game.day}/${game.days}`, 42, 138, 18, GOLD, 'left', 700);
+  label(ctx, formatTime(game.stats.elapsed), 150, 138, 15, 'rgba(255, 238, 205, 0.85)', 'left', 600);
+  label(ctx, `SCORE ${game.score.toLocaleString()}`, 326, 138, 14, GOLD_SOFT, 'right', 700);
+  label(ctx, `SUN SHARDS ${game.shardCount}/8`, 42, 164, 13, CYAN, 'left', 600);
+  for (let i = 0; i < 8; i++) {
+    const shard = game.shards[i];
+    ctx.beginPath();
+    ctx.arc(238 + i * 11, 160, 3.4, 0, Math.PI * 2);
+    ctx.fillStyle = shard && shard.collected ? GOLD : 'rgba(157, 243, 234, 0.24)';
+    ctx.fill();
+  }
+
   // The tide, top centre.
   const tideWidth = 300;
   const tideX = width / 2 - tideWidth / 2;
   panel(ctx, tideX - 16, 20, tideWidth + 32, 86, 14);
-  const fraction = game.tide.countdown / TIDE_INTERVAL;
+  const interval = game.tide.interval ?? TIDE_INTERVAL;
+  const fraction = Math.min(1, game.tide.countdown / interval);
   label(ctx, 'DARK TIDE', tideX, 43, 12, 'rgba(202, 170, 236, 0.9)', 'left', 700);
   label(ctx, `${game.tide.countdown.toFixed(1)}s`, tideX + tideWidth, 43, 15, '#dcc0ff', 'right', 700);
   ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
@@ -260,7 +308,7 @@ export function drawHUD(ctx, game) {
   ctx.strokeStyle = 'rgba(220, 200, 255, 0.35)';
   ctx.lineWidth = 1;
   ctx.strokeRect(tideX + 0.5, 52.5, tideWidth - 1, 11);
-  label(ctx, `WATER AT ${game.tide.level} · ${game.relics.takenCount} TAKEN`, tideX, 78, 11,
+  label(ctx, `WATER AT ${game.tide.level} · ${game.relics.takenCount} TAKEN · EVERY ${interval.toFixed(0)}s`, tideX, 78, 11,
     'rgba(210, 186, 240, 0.75)', 'left', 600);
   // The sky names its weather and its phase so both are part of the run.
   label(ctx, `${game.weather.name} · ${game.dusk ? DUSK_PHASE.name : 'High Sun'}`, tideX, 96, 11,
@@ -348,7 +396,7 @@ export function drawTitle(ctx, game, time) {
   const lines = [
     ['MINE', 'crystals, bend mirrors, link prisms into a light bridge'],
     ['CROSS', 'that bridge to the six relics — one waits on the far shelf'],
-    ['BEAT', 'the dark tide, which rises every 15 seconds'],
+    ['BEAT', 'the dark tide, then wake all six again on a faster day'],
   ];
   lines.forEach(([verb, rest], i) => {
     label(ctx, verb, width / 2 - 268, 344 + i * 36, 15, GOLD, 'left', 700);
@@ -357,10 +405,55 @@ export function drawTitle(ctx, game, time) {
 
   const pulse = 0.8 + 0.2 * Math.sin(time * 3);
   ctx.globalAlpha = pulse;
-  label(ctx, 'CLICK TO BEGIN', width / 2, height - 132, 30, '#fff6dc', 'center', 800);
+  label(ctx, 'CLICK TO BEGIN', width / 2, height - 140, 30, '#fff6dc', 'center', 800);
   ctx.globalAlpha = 1;
+  if (game.best > 0) {
+    label(ctx, `BEST RUN ${game.best.toLocaleString()}`, width / 2, height - 106, 15, GOLD, 'center', 700);
+  }
   label(ctx, 'WASD move · Space jump · Left click mine · Right click build · 1-5 hotbar · R turn · Shift sprint',
-    width / 2, height - 92, 13, 'rgba(255, 240, 214, 0.75)', 'center', 500);
+    width / 2, height - 76, 13, 'rgba(255, 240, 214, 0.75)', 'center', 500);
+}
+
+/** Between days: the day is won, the next one is offered. */
+export function drawDayBreak(ctx, game, time) {
+  const { width, height } = game.viewport;
+  ctx.fillStyle = 'rgba(255, 196, 92, 0.14)';
+  ctx.fillRect(0, 0, width, height);
+  const cardW = 620;
+  panel(ctx, width / 2 - cardW / 2, height / 2 - 128, cardW, 256, 20, 'rgba(34, 22, 16, 0.86)');
+  label(ctx, `DAY ${game.day} COMPLETE`, width / 2, height / 2 - 64, 42, '#fff2c8', 'center', 800);
+  label(ctx, `You woke all six relics in ${formatTime(game.stats.elapsed)}.`, width / 2, height / 2 - 22, 17,
+    'rgba(255, 240, 205, 0.9)', 'center', 500);
+  label(ctx, 'Tomorrow the dark dims them again, and the tide comes quicker.',
+    width / 2, height / 2 + 8, 15, 'rgba(255, 240, 205, 0.8)', 'center', 500);
+  for (let i = 0; i < 6; i++) relicDiamond(ctx, width / 2 - 75 + i * 30, height / 2 + 44, 10, 'lit');
+  ctx.globalAlpha = 0.8 + 0.2 * Math.sin(time * 3);
+  label(ctx, game.day === 1 ? 'PRESS ENTER TO CHOOSE A BOON' : 'PRESS ENTER TO MEET THE NEXT DAY',
+    width / 2, height / 2 + 92, 20, '#ffe9b0', 'center', 700);
+  ctx.globalAlpha = 1;
+}
+
+/** Before day 2: three boons, one taken. */
+export function drawBoons(ctx, game) {
+  const { width, height } = game.viewport;
+  ctx.fillStyle = 'rgba(24, 14, 38, 0.66)';
+  ctx.fillRect(0, 0, width, height);
+  label(ctx, 'CHOOSE A BOON BEFORE THE SECOND DAY', width / 2, height / 2 - 120, 32, '#fff2c8', 'center', 800);
+  label(ctx, 'The light offers one gift; the dark keeps the rest.', width / 2, height / 2 - 86, 15,
+    'rgba(255, 240, 205, 0.82)', 'center', 500);
+  const cards = boonCardRects(width, height);
+  const choices = game.boonChoices ?? [];
+  choices.forEach((boon, i) => {
+    const rect = cards[i];
+    panel(ctx, rect.x, rect.y, rect.w, rect.h, 16, 'rgba(38, 24, 48, 0.88)');
+    ctx.strokeStyle = 'rgba(255, 226, 168, 0.35)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(rect.x + 1, rect.y + 1, rect.w - 2, rect.h - 2);
+    label(ctx, boon.name, rect.x + rect.w / 2, rect.y + 62, 26, GOLD, 'center', 800);
+    wrapLabel(ctx, boon.note, rect.x + rect.w / 2, rect.y + 110, 14, 'rgba(255, 240, 212, 0.85)', rect.w - 44, 21);
+    label(ctx, `KEY ${i + 1}`, rect.x + rect.w / 2, rect.y + rect.h - 22, 13, 'rgba(255, 233, 190, 0.7)', 'center', 700);
+  });
+  label(ctx, 'click a card · or press 1-3', width / 2, height / 2 + 200, 14, 'rgba(255, 240, 210, 0.7)', 'center', 500);
 }
 
 export function drawWin(ctx, game) {
@@ -371,31 +464,35 @@ export function drawWin(ctx, game) {
   // The card is a low banner, not a centred box: the plateau's lit relic, ember
   // grove and beacon tower stay in view above it while the run's numbers sit
   // only where the hotbar and task panel used to be.
-  const bannerY = height - 222;
-  const bannerH = 210;
+  const bannerY = height - 246;
+  const bannerH = 234;
   panel(ctx, 40, bannerY, width - 80, bannerH, 20, 'rgba(34, 22, 16, 0.84)');
   label(ctx, 'EVERY RELIC BURNS', width / 2, bannerY + 52, 46, '#fff2c8', 'center', 800);
-  label(ctx, `The six Sun Relics drink the light as ${game.weather.name} crosses ${game.dusk ? DUSK_PHASE.name : 'the high sun'}.`,
+  label(ctx, `Three days, six relics a day, as ${game.weather.name} crosses ${game.dusk ? DUSK_PHASE.name : 'the high sun'}.`,
     width / 2, bannerY + 84, 16, 'rgba(255, 240, 205, 0.9)', 'center', 500);
   for (let i = 0; i < 6; i++) relicDiamond(ctx, width / 2 - 75 + i * 30, bannerY + 110, 10, 'lit');
-  label(ctx, `lit all six in ${game.stats.elapsed.toFixed(1)}s · tide rose ${game.stats.tideSteps} steps`,
+  label(ctx, `lit all six in ${formatTime(game.stats.elapsed)} · tide rose ${game.stats.tideSteps} steps`,
     width / 2, bannerY + 146, 16, GOLD, 'center', 600);
-  label(ctx, 'PRESS R TO WALK IT AGAIN', width / 2, bannerY + 188, 22, '#fff6dc', 'center', 700);
+  label(ctx, `SUN SHARDS ${game.shardCount}/8 · bonus +${(game.shardCount * 200).toLocaleString()} · SCORE ${game.score.toLocaleString()}`,
+    width / 2, bannerY + 172, 15, CYAN, 'center', 600);
+  label(ctx, 'PRESS R TO WALK IT AGAIN', width / 2, bannerY + 212, 22, '#fff6dc', 'center', 700);
 }
 
 export function drawLose(ctx, game) {
   const { width, height } = game.viewport;
   ctx.fillStyle = 'rgba(30, 12, 48, 0.44)';
   ctx.fillRect(0, 0, width, height);
-  panel(ctx, width / 2 - 330, height / 2 - 150, 660, 300, 20, 'rgba(20, 12, 30, 0.78)');
-  label(ctx, 'THE TIDE TOOK THE LAST LIGHT', width / 2, height / 2 - 58, 34, '#e2c9ff', 'center', 800);
-  label(ctx, `${game.relics.litCount} of 6 relics burned before the water closed over them.`,
-    width / 2, height / 2 - 16, 16, 'rgba(236, 220, 255, 0.9)', 'center', 500);
-  label(ctx, `${game.relics.takenCount} relics swallowed · tide rose ${game.stats.tideSteps} steps`,
-    width / 2, height / 2 + 20, 16, '#bfa0e0', 'center', 600);
+  panel(ctx, width / 2 - 350, height / 2 - 176, 700, 352, 20, 'rgba(20, 12, 30, 0.82)');
+  label(ctx, 'THE TIDE TOOK THE LAST LIGHT', width / 2, height / 2 - 112, 34, '#e2c9ff', 'center', 800);
+  label(ctx, `DAY ${game.day} OF ${game.days} · ${game.relics.litCount} OF 6 RELICS LIT`,
+    width / 2, height / 2 - 70, 17, GOLD, 'center', 700);
+  label(ctx, `time ${formatTime(game.stats.elapsed)} · blocks mined ${game.stats.mined} · tide steps ${game.stats.tideSteps}`,
+    width / 2, height / 2 - 30, 16, 'rgba(236, 220, 255, 0.9)', 'center', 500);
   ctx.fillStyle = 'rgba(122, 82, 168, 0.35)';
-  ctx.fillRect(width / 2 - 250, height / 2 + 46, 500, 2);
-  label(ctx, 'PRESS R TO TRY THE LIGHT AGAIN', width / 2, height / 2 + 104, 22, '#ffe9b0', 'center', 700);
+  ctx.fillRect(width / 2 - 270, height / 2 + 4, 540, 2);
+  label(ctx, `SCORE ${game.score.toLocaleString()}`, width / 2, height / 2 + 50, 30, '#fff2c8', 'center', 800);
+  label(ctx, `BEST RUN ${game.best.toLocaleString()}`, width / 2, height / 2 + 80, 16, '#bfa0e0', 'center', 600);
+  label(ctx, 'PRESS R TO TRY THE LIGHT AGAIN', width / 2, height / 2 + 130, 21, '#ffe9b0', 'center', 700);
 }
 
 export function drawRelicNames() {

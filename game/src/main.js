@@ -7,11 +7,11 @@ import { World, B, BLOCK_DEFS, DIRS, PILLARS, PLATEAU_Z0, W, H, D, SPAWN } from 
 import { Renderer } from './render.js';
 import { Player, clampPitch } from './player.js';
 import { Relics, RELIC_NAMES } from './relics.js';
-import { Tide } from './tide.js';
+import { Tide, DAY_TIDE_INTERVALS } from './tide.js';
 import { traceLight } from './beams.js';
 import { Input } from './input.js';
 import { Audio } from './audio.js';
-import { HOTBAR, drawHUD, drawTitle, drawWin, drawLose } from './hud.js';
+import { HOTBAR, boonCardRects, drawHUD, drawTitle, drawWin, drawLose, drawDayBreak, drawBoons } from './hud.js';
 import { stageShot } from './shots.js';
 import { weatherAt, duskPhaseAt, DUSK_PHASE } from './weather.js';
 
@@ -22,6 +22,33 @@ const PLACEABLE = {
   stone: B.STONE,
   lantern: B.LANTERN,
 };
+
+// A run is a sequence of days. The first wakes the six relics; each day after
+// dims them again against a quicker tide (15s, 12s, then 10s).
+const DAYS = 3;
+const DAY_TITLES = ['THE FIRST DAY', 'THE SECOND DAY', 'THE LAST DAY'];
+
+// The three boons offered before the second day starts; one is taken.
+export const BOONS = [
+  { id: 'longlight', name: 'Longlight', note: 'the tide waits four seconds longer, every day' },
+  { id: 'pockets', name: 'Deep Pockets', note: 'eight more sun crystals and eight more mirrors' },
+  { id: 'steady', name: 'Steady Hands', note: 'the dark dims only four relics, never all six' },
+];
+
+// Eight Sun Shards in spots the tide can see but the valley hides: the relic
+// ledges over the gorge, the ember grove's crystal tops, and the chasm lips.
+const SHARD_SPOTS = [
+  { x: 9.5, z: 23.5, lift: 1.3, where: 'the First Dawn ledge' },
+  { x: 33.5, z: 25.5, lift: 1.3, where: 'the Amber Crown ledge' },
+  { x: 8.5, z: 45.5, lift: 2.2, where: 'the ember grove' },
+  { x: 20.5, z: 46.5, lift: 2.2, where: 'the ember grove' },
+  { x: 37.5, z: 43.5, lift: 2.2, where: 'the ember grove' },
+  { x: 4.5, z: 18.5, lift: 1.2, where: 'the north tide line' },
+  { x: 43.5, z: 31.5, lift: 1.2, where: 'the south tide line' },
+  { x: 24.5, z: 33.5, lift: 1.2, where: 'the shelf foot' },
+];
+
+const BEST_KEY = 'lightbridge.best';
 
 class Game {
   constructor() {
@@ -46,10 +73,19 @@ class Game {
     this.placements = [];
     this.toast = null;
     this.aimHint = null;
-    this.stats = { elapsed: 0, tideSteps: 0 };
+    this.stats = { elapsed: 0, tideSteps: 0, mined: 0 };
     this.time = 0;
     this.staged = false;
     this.paused = false;
+
+    this.day = 1;
+    this.daysCleared = 0;
+    this.shards = SHARD_SPOTS.map((spot) => ({ ...spot, y: 0, collected: false }));
+    this.boons = { longlight: false, pockets: false, steady: false };
+    this.dimWave = [];
+    this.rotatedThisWave = new Set();
+    this.lastLight = null;
+    this.best = this.loadBest();
 
     this.input = new Input(this.canvas, {
       onKey: (code) => this.onKey(code),
@@ -85,10 +121,13 @@ class Game {
   }
 
   startRun() {
+    this.day = 1;
+    this.daysCleared = 0;
+    this.boons = { longlight: false, pockets: false, steady: false };
     this.world.generate();
     this.player.reset();
     this.relics.reset();
-    this.tide.reset();
+    this.tide.reset(this.dayInterval());
     this.counts.crystal = 3;
     this.counts.mirror = 14;
     this.counts.prism = 12;
@@ -96,10 +135,17 @@ class Game {
     this.counts.stone = Infinity;
     this.selected = 0;
     this.facing = 4;
-    this.stats = { elapsed: 0, tideSteps: 0 };
+    this.stats = { elapsed: 0, tideSteps: 0, mined: 0 };
     this.toast = null;
     this.weather = weatherAt(0);
     this.dusk = false;
+    this.dimWave = [];
+    this.rotatedThisWave = new Set();
+    this.shards = SHARD_SPOTS.map((spot) => ({
+      ...spot,
+      y: Math.max(4, this.world.heightAt(Math.floor(spot.x), Math.floor(spot.z))) + spot.lift,
+      collected: false,
+    }));
     document.body.classList.remove('wane');
     this.recompute();
   }
@@ -108,6 +154,118 @@ class Game {
     this.startRun();
     this.state = 'play';
     this.paused = false;
+  }
+
+  loadBest() {
+    try {
+      return Number(localStorage.getItem(BEST_KEY)) || 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  /** The run's score: relics held, days cleared, shards found, and blocks mined. */
+  get score() {
+    return this.daysCleared * 1000 + this.relics.litCount * 120 + this.shardCount * 200 + this.stats.mined * 2;
+  }
+
+  get shardCount() {
+    return this.shards.filter((shard) => shard.collected).length;
+  }
+
+  saveBest() {
+    if (this.score > this.best) {
+      this.best = this.score;
+      try {
+        localStorage.setItem(BEST_KEY, String(this.best));
+      } catch {
+        // A private window may refuse storage; the run still ends fine.
+      }
+    }
+  }
+
+  /** The day's tide clock, stretched by the Longlight boon. */
+  dayInterval() {
+    const day = Math.min(DAY_TIDE_INTERVALS.length - 1, Math.max(0, this.day - 1));
+    return DAY_TIDE_INTERVALS[day] + (this.boons.longlight ? 4 : 0);
+  }
+
+  /** A fresh day: the tide falls back a little and runs on its quicker clock. */
+  beginDay(day) {
+    this.day = day;
+    this.tide.reset(this.dayInterval());
+    this.rotatedThisWave = new Set();
+    this.dimWave = [];
+    if (day > 1) {
+      // The dark dims the relics one by one; each one's feeding crystal is
+      // turned around, so the light has to be aimed at it again.
+      let lit = this.relics.litIndices;
+      if (this.boons.steady) lit = lit.slice(0, Math.max(0, lit.length - 2));
+      this.dimWave = lit.map((index, n) => ({ index, delay: 0.9 + n * 0.55 }));
+    }
+    this.recompute();
+    this.say(day > 1 ? `${DAY_TITLES[day - 1].toLowerCase()} begins — the relics dim` : '');
+  }
+
+  /** Dim one relic and turn the crystals that fed it around. */
+  dimRelic(index) {
+    if (!this.relics.dim(index)) return;
+    for (const segment of this.lastLight?.segments ?? []) {
+      if (!segment.relics.includes(index)) continue;
+      const [x, y, z] = segment.from;
+      const key = segment.from.join(',');
+      if (this.rotatedThisWave.has(key)) continue;
+      this.rotatedThisWave.add(key);
+      // Turning it back the way it came guarantees the beam leaves the pillar
+      // it was lighting instead of raking sideways into another relic.
+      this.world.set(x, y, z, B.CRYSTAL, this.world.facingAt(x, y, z) ^ 1);
+    }
+    this.say(`${RELIC_NAMES[index]} dims — turn its crystal back`);
+    this.recompute();
+  }
+
+  collectShards() {
+    const eyeY = this.player.y + 0.9;
+    for (const shard of this.shards) {
+      if (shard.collected) continue;
+      const reach = Math.hypot(shard.x - this.player.x, shard.y - eyeY, shard.z - this.player.z);
+      if (reach < 1.7) {
+        shard.collected = true;
+        this.audio.relic();
+        this.say(`sun shard ${this.shardCount}/8 — hidden in ${shard.where}`);
+      }
+    }
+  }
+
+  /** Daybreak: the day is won, so offer the next one instead of the win card. */
+  daybreak() {
+    this.daysCleared = Math.max(this.daysCleared, this.day);
+    this.saveBest();
+    this.state = 'daybreak';
+    this.audio.win();
+  }
+
+  continueRun() {
+    if (this.state !== 'daybreak') return;
+    if (this.day === 1) {
+      this.state = 'boon';
+    } else {
+      this.beginDay(this.day + 1);
+      this.state = 'play';
+    }
+  }
+
+  chooseBoon(index) {
+    const boon = BOONS[index];
+    if (!boon) return;
+    this.boons[boon.id] = true;
+    if (boon.id === 'pockets') {
+      this.counts.crystal += 8;
+      this.counts.mirror += 8;
+    }
+    this.say(`${boon.name} taken`);
+    this.beginDay(2);
+    this.state = 'play';
   }
 
   /** Aim, build and rotate all read the same ray from the walker's eye. */
@@ -130,7 +288,8 @@ class Game {
   onKey(code) {
     if (code.startsWith('Digit')) {
       const index = Number(code.slice(5)) - 1;
-      if (index >= 0 && index < HOTBAR.length) this.selected = index;
+      if (this.state === 'boon') this.chooseBoon(index);
+      else if (index >= 0 && index < HOTBAR.length) this.selected = index;
       return;
     }
     if (code === 'KeyR') {
@@ -138,9 +297,12 @@ class Game {
       else if (this.state === 'play') this.rotate();
       return;
     }
-    if (code === 'Enter' && this.state === 'title') {
-      this.state = 'play';
-      this.audio.ensure();
+    if (code === 'Enter') {
+      if (this.state === 'daybreak') this.continueRun();
+      else if (this.state === 'title') {
+        this.state = 'play';
+        this.audio.ensure();
+      }
       return;
     }
     if (code === 'KeyM' && this.state === 'play') this.paused = !this.paused;
@@ -151,6 +313,15 @@ class Game {
     if (this.state === 'title') {
       this.state = 'play';
       this.paused = false;
+      return;
+    }
+    if (this.state === 'daybreak') {
+      this.continueRun();
+      return;
+    }
+    if (this.state === 'boon') {
+      const index = this.boonAt(this.input.pointer?.x ?? -1, this.input.pointer?.y ?? -1);
+      if (index >= 0) this.chooseBoon(index);
       return;
     }
     if (this.state === 'win' || this.state === 'lose') {
@@ -175,6 +346,7 @@ class Game {
       return;
     }
     this.world.set(hit.x, hit.y, hit.z, B.AIR);
+    this.stats.mined += 1;
     if (id === B.ORE || id === B.CRYSTAL) {
       this.counts.crystal += 1;
       this.say('sun crystal +1');
@@ -234,6 +406,7 @@ class Game {
   /** Re-trace the sunlight: bridges, lit relics, and what the HUD reports. */
   recompute() {
     const light = traceLight(this.world);
+    this.lastLight = light;
     this.bridges = light.bridges;
     this.beamCells = light.beamCells;
     const placements = [];
@@ -261,13 +434,31 @@ class Game {
 
   checkEnd() {
     if (this.state !== 'play') return;
+    if (this.dimWave.length > 0) return; // the new day's dimming is still running
     if (this.relics.allLit) {
-      this.state = 'win';
-      this.audio.win();
+      if (this.day >= DAYS) {
+        this.daysCleared = DAYS;
+        this.saveBest();
+        this.state = 'win';
+        this.audio.win();
+      } else {
+        this.daybreak();
+      }
     } else if (this.relics.allTaken) {
+      this.saveBest();
       this.state = 'lose';
       this.audio.lose();
     }
+  }
+
+  /** Which boon card, if any, sits under a screen point. */
+  boonAt(x, y) {
+    const rects = boonCardRects(this.viewport.width, this.viewport.height);
+    for (let i = 0; i < rects.length; i++) {
+      const rect = rects[i];
+      if (x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h) return i;
+    }
+    return -1;
   }
 
   titleCamera() {
@@ -332,6 +523,22 @@ class Game {
       this.player.fellIn = false;
       this.say('the dark spits you back onto the rim');
     }
+    this.collectShards();
+
+    // The new day's dark arrives one relic at a time.
+    if (this.dimWave.length > 0) {
+      const stillWaiting = [];
+      for (const wave of this.dimWave) {
+        wave.delay -= dt;
+        if (wave.delay <= 0) this.dimRelic(wave.index);
+        else stillWaiting.push(wave);
+      }
+      this.dimWave = stillWaiting;
+    }
+
+    // Cinder Wind hurries the water along; the day's own clock is the ceiling.
+    const cinder = this.weather?.id === 'cinder';
+    this.tide.setInterval(cinder ? Math.max(5, this.dayInterval() * 0.6) : this.dayInterval());
 
     const tide = this.tide.update(dt, this.relics);
     if (tide.stepped) {
@@ -366,12 +573,13 @@ class Game {
       const lost = this.relics.takenCount;
       status = `${lost} relic${lost === 1 ? '' : 's'} lost · keep the light ahead of the water`;
     }
+    if (this.dimWave.length > 0) status = 'the dark dims the relics — turn their crystals back';
     return {
       title: 'THE TASK',
       lines: [
         'Mine sun crystals, aim mirrors, link prisms into a bridge.',
         status,
-        `Holding ${HOTBAR[this.selected].name} · right click builds · R turns`,
+        `Day ${this.day} of ${DAYS} · holding ${HOTBAR[this.selected].name} · right click builds · R turns`,
       ],
     };
   }
@@ -389,6 +597,7 @@ class Game {
       relics: this.relics.positions,
       weather: this.weather,
       dusk: this.dusk,
+      shards: this.shards,
     };
     this.renderer.render(scene);
 
@@ -410,6 +619,15 @@ class Game {
       state: this.state,
       weather: this.weather,
       dusk: this.dusk,
+      day: this.day,
+      daysCleared: this.daysCleared,
+      days: DAYS,
+      score: this.score,
+      best: this.best,
+      shards: this.shards,
+      shardCount: this.shardCount,
+      boons: this.boons,
+      boonChoices: BOONS,
     };
     this.hud.clearRect(0, 0, this.viewport.width, this.viewport.height);
     if (this.state === 'title') drawTitle(this.hud, view, this.time);
@@ -419,6 +637,12 @@ class Game {
     } else if (this.state === 'lose') {
       drawHUD(this.hud, view);
       drawLose(this.hud, view);
+    } else if (this.state === 'daybreak') {
+      drawHUD(this.hud, view);
+      drawDayBreak(this.hud, view, this.time);
+    } else if (this.state === 'boon') {
+      drawHUD(this.hud, view);
+      drawBoons(this.hud, view);
     } else {
       drawHUD(this.hud, view);
     }
