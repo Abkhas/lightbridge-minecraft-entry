@@ -1,6 +1,7 @@
-// Screenshot scenes: ?shot=start|play|tide|end stages the game in a chosen
-// moment so the four screenshots show the title, the twist at work, the tide
-// closing in, and the win. Nothing here runs during normal play.
+// Screenshot scenes: ?shot=start|play|crest|swallow stages the game in a chosen
+// moment so the four screenshots show the title, the twist at work, the tide at
+// its highest, and a relic one wave from being swallowed. Nothing here runs
+// during normal play.
 
 import { B } from './world.js';
 import { RELIC_NAMES } from './relics.js';
@@ -59,40 +60,44 @@ export function stageShot(name, game) {
     return;
   }
 
-  if (name === 'tide') {
+  if (name === 'crest') {
     game.state = 'play';
-    // Five relics are gone, the water is nearly over the last one, and the walker
-    // stands on the north rim where the ruins' light bridge still spans the flood.
-    for (let i = 0; i < 5; i++) game.relics.state[i] = 'taken';
-    game.relics.state[5] = 'dark';
-    game.tide.level = 11;
-    game.tide.timer = 2.4;
-    game.tide.steps = 8;
-    game.stats.elapsed = 96;
-    game.stats.tideSteps = 8;
+    // The tide has crested at the map's highest water and the walker crosses a
+    // light bridge one step above it: the near miss the run is built around.
+    set(game, 24, 19, 17, B.CRYSTAL, 4);
+    set(game, 24, 19, 20, B.PRISM, 0);
+    set(game, 24, 19, 29, B.PRISM, 0);
     game.recompute();
-    game.relics.state[5] = 'dark';
-    stand(game, 30.5, 16.5, -2.24, -0.1);
-    game.toast = { text: `${RELIC_NAMES[5]} is the last light standing`, time: 3.4 };
+    // At the crest no dark relic is left for the water to take: five burn and
+    // one is already gone. The only thing keeping the run alive is the bridge.
+    game.relics.state = ['lit', 'lit', 'lit', 'lit', 'lit', 'taken'];
+    game.tide.level = 18;
+    game.tide.timer = 0.9;
+    game.tide.steps = 12;
+    game.stats.elapsed = 118;
+    game.stats.tideSteps = 12;
+    stand(game, 24.5, 24.5, Math.PI, -0.05, 20.02);
+    game.fixedCamera = camera(game, [33, 20.4, 18.5], [24, 19.3, 25.5], 62);
+    game.toast = { text: 'the tide crests and the light holds', time: 3.4 };
     return;
   }
 
-  if (name === 'end') {
-    game.state = 'win';
-    crystalAt(game, 9);
-    crystalAt(game, 15, 16);
-    crystalAt(game, 33, 16);
-    crystalAt(game, 39, 16);
-    for (let i = 0; i < 6; i++) game.relics.state[i] = 'lit';
+  if (name === 'swallow') {
+    game.state = 'play';
+    // Five relics are gone and the last dark one sits one wave above the water:
+    // the next step of the tide ends the run, which is the loss to show.
+    game.relics.state = ['dark', 'taken', 'taken', 'taken', 'taken', 'taken'];
+    game.tide.level = 7; // First Dawn stands on top 7 and is taken at water 8
+    game.tide.timer = 1.1;
+    game.tide.steps = 3;
+    game.stats.elapsed = 104;
+    game.stats.tideSteps = 3;
     game.recompute();
-    for (let i = 0; i < 6; i++) game.relics.state[i] = 'lit';
-    game.tide.level = 4;
-    game.tide.timer = 15;
-    game.stats.elapsed = 78.4;
-    game.stats.tideSteps = 5;
-    stand(game, 24.6, 16.6, Math.PI, -0.2);
-    game.fixedCamera = camera(game, [23.5, 16, 7], [25, 8, 26]);
-    game.toast = null;
+    game.relics.state = ['dark', 'taken', 'taken', 'taken', 'taken', 'taken'];
+    // Keep the walker behind the camera, so the relic and the waterline fill the frame.
+    stand(game, 16.5, 13.5, 0.4, -0.05);
+    game.fixedCamera = camera(game, [13, 10.8, 20.5], [9.5, 8.4, 23.3], 52);
+    game.toast = { text: `${RELIC_NAMES[0]} is one wave above the water`, time: 3.4 };
     return;
   }
 
@@ -101,4 +106,4 @@ export function stageShot(name, game) {
   game.fixedCamera = { eye: [24, 19.5, 3], target: [24, 5, 27], fov: 62 };
 }
 
-export const SHOT_NAMES = ['start', 'play', 'tide', 'end'];
+export const SHOT_NAMES = ['start', 'play', 'crest', 'swallow'];

@@ -79,6 +79,16 @@ void main() {
 
 const FACE_SHADE = [0.9, 0.7, 1.0, 0.5, 0.82, 0.64];
 
+// Stable per-mote noise for the weather field, so the air does not flicker.
+function hash(n) {
+  const s = Math.sin(n) * 43758.5453;
+  return s - Math.floor(s);
+}
+
+function wrap(value, span) {
+  return ((value % span) + span) % span;
+}
+
 // A stable per-block jitter keeps flat-coloured voxels from looking like paint.
 function blockJitter(x, y, z) {
   const n = Math.sin(x * 12.9898 + y * 78.233 + z * 37.719) * 43758.5453;
@@ -294,7 +304,7 @@ export class Renderer {
   }
 
   /** Light bridges, sunbeams and the tide: bright, blended, drawn after the valley. */
-  drawGlow(scene) {
+  drawGlow(scene, tint = [1, 1, 1]) {
     const mesh = new MeshBuilder();
     const time = scene.time ?? 0;
     const pulse = 0.85 + 0.15 * Math.sin(time * 4.5);
@@ -343,18 +353,35 @@ export class Renderer {
     mesh.box(TOWER.x + 0.5, flameY, TOWER.z + 0.5, 0.7, 1.1, 0.7, [1.0, 0.72, 0.34], 0.5 + time * 0.4, 1.9);
     mesh.box(TOWER.x + 0.5, flameY + 0.9, TOWER.z + 0.5, 0.36, 0.8, 0.36, [1.0, 0.55, 0.2], 0.4 - time * 0.3, 1.7);
 
+    // Weather: named motes drifting with the current condition, each carrying
+    // the air of the biome it is over. Still Hush simply has none.
+    const weather = scene.weather;
+    if (weather && weather.density > 0) {
+      const span = H + 6;
+      for (let i = 0; i < weather.density; i++) {
+        const rx = hash(i * 1.37 + 0.4);
+        const rz = hash(i * 2.71 + 5.2);
+        const ry = hash(i * 4.13 + 1.9);
+        const x = wrap(rx * W + time * weather.driftX, W);
+        const z = wrap(rz * D + time * weather.driftZ, D);
+        const y = wrap(ry * span - time * weather.fall, span) - 3;
+        mesh.fog = plateauMix(z);
+        mesh.box(x, y, z, weather.size, weather.size, weather.size, weather.color, i * 0.7, weather.brightness);
+      }
+    }
+
     this.upload(this.glowBuffer, mesh);
     this.glowCount = mesh.count;
     const gl = this.gl;
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
-    this.drawMesh(this.glowBuffer, this.glowCount, scene.camera, [1, 1, 1], 0.92);
+    this.drawMesh(this.glowBuffer, this.glowCount, scene.camera, tint, 0.92);
     gl.depthMask(true);
     gl.disable(gl.BLEND);
   }
 
-  drawPlayer(scene) {
+  drawPlayer(scene, tint = [1, 1, 1]) {
     const p = scene.player;
     const mesh = new MeshBuilder();
     mesh.fog = plateauMix(p.z);
@@ -378,15 +405,17 @@ export class Renderer {
     put(0, 1.56, -0.24, 0.46, 0.16, 0.12, [0.99, 0.95, 0.78], 1.05);
     this.upload(this.playerBuffer, mesh);
     this.playerCount = mesh.count;
-    this.drawMesh(this.playerBuffer, this.playerCount, scene.camera, [1, 1, 1], 1);
+    this.drawMesh(this.playerBuffer, this.playerCount, scene.camera, tint, 1);
   }
 
   render(scene) {
     const gl = this.gl;
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     if (scene.world.dirty) this.rebuildStatic(scene.world);
-    this.drawMesh(this.staticBuffer, this.staticCount, scene.camera, [1, 1, 1], 1);
-    this.drawGlow(scene);
-    if (scene.showPlayer !== false) this.drawPlayer(scene);
+    // The dusk phase pulls the whole valley toward violet, not just the sky.
+    const tint = scene.dusk ? [0.84, 0.72, 0.8] : [1, 1, 1];
+    this.drawMesh(this.staticBuffer, this.staticCount, scene.camera, tint, 1);
+    this.drawGlow(scene, tint);
+    if (scene.showPlayer !== false) this.drawPlayer(scene, tint);
   }
 }

@@ -51,6 +51,26 @@
     );
   }
   body.dusk #dusk { opacity: 1; }
+  /* The valley's dusk phase: a slow ember wane laid over the whole sky once the
+     run has gone on long enough, so the light visibly ages. */
+  #wane {
+    position: fixed;
+    inset: 0;
+    opacity: 0;
+    transition: opacity 1.8s ease;
+    pointer-events: none;
+    background: linear-gradient(
+      to bottom,
+      rgba(20, 13, 38, 0.55) 0%,
+      rgba(63, 28, 58, 0.4) 30%,
+      rgba(132, 52, 44, 0.26) 56%,
+      rgba(180, 84, 44, 0.18) 66%,
+      rgba(58, 30, 42, 0.4) 84%,
+      rgba(18, 12, 28, 0.55) 100%
+    );
+  }
+  body.wane #wane { opacity: 1; }
+  body.wane #sun { opacity: 0.55; filter: blur(2px); }
   #sun {
     position: fixed;
     left: 66%;
@@ -84,6 +104,7 @@
 <body>
 <div id="sky"></div>
 <div id="dusk"></div>
+<div id="wane"></div>
 <div id="sun"></div>
 <canvas id="game" aria-label="LIGHTBRIDGE: a voxel valley at golden hour, where mirrors and prisms route sunbeams into walkable light bridges across a chasm, while a dark tide rises toward six Sun Relics"></canvas>
 <canvas id="hud"></canvas>

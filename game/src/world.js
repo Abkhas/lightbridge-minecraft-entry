@@ -84,13 +84,16 @@ export function plateauMix(z) {
   return t * t * (3 - 2 * t);
 }
 
+// The last relic stands on the dusk shelf rather than over the gorge, so the
+// plateau is part of the run and not just scenery. The tide can still reach it
+// at its own waterline, and a beam lit up there is the only way to wake it.
 export const PILLARS = [
   { x: 9, z: 23, top: 7 },
   { x: 15, z: 25, top: 8 },
   { x: 24, z: 23, top: 9 },
   { x: 33, z: 25, top: 10 },
   { x: 31, z: 23, top: 11 },
-  { x: 39, z: 25, top: 12 },
+  { x: 33, z: 41, top: 15 },
 ];
 
 export function idx(x, y, z) {
@@ -190,8 +193,10 @@ export class World {
       }
     }
 
-    // Six relic pillars rising out of the chasm at six different heights.
+    // Five relic pillars rising out of the chasm at five different heights; the
+    // sixth relic is built on the shelf below.
     for (const p of PILLARS) {
+      if (p.z >= PLATEAU_Z0) continue;
       for (let y = 1; y <= p.top; y++) this.set(p.x, y, p.z, B.PILLAR);
       // A wider cap so each relic has a ledge to stand on.
       for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
@@ -262,7 +267,7 @@ export class World {
    * The second biome, south of the gorge: a high stone shelf in its own dusk
    * palette, terraced up from the valley floor so it can be walked onto, with a
    * crystal grove far denser than the valley's veins and one light tower to
-   * steer by. It is scenery only: no relic, beam or tide touches it.
+   * steer by. The sixth relic's dais makes the shelf part of the run.
    */
   generatePlateau(random) {
     const ground = new Int8Array(W);
@@ -285,10 +290,21 @@ export class World {
       }
     }
 
+    // The sixth relic's dais: a stone ring flush with the shelf, ringed by four
+    // ember lamps. It is close enough to the grove to read, clear enough to build.
+    const relic = PILLARS[5];
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dz = -1; dz <= 1; dz++) this.set(relic.x + dx, relic.top, relic.z + dz, B.PILLAR);
+    }
+    for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      this.set(relic.x + dx, relic.top + 1, relic.z + dz, B.EMBER_LAMP);
+    }
+
     // The crystal grove: ember crystals in stands, thick enough to read as a wood.
     for (let z = GROVE_Z0; z < D - 1; z++) {
       for (let x = 2; x < W - 2; x++) {
         if (Math.abs(x - TOWER.x) < 4 && Math.abs(z - TOWER.z) < 4) continue;
+        if (Math.abs(x - relic.x) < 4 && Math.abs(z - relic.z) < 4) continue;
         if (random() > 0.16) continue;
         const height = 2 + Math.floor(random() * 3);
         for (let dy = 1; dy <= height; dy++) this.set(x, PLATEAU_TOP + dy, z, B.DUSK_CRYSTAL);

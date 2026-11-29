@@ -4,6 +4,7 @@
 import { W, D, H, CHASM_Z0, CHASM_Z1, PLATEAU_Z0, BLOCK_DEFS } from './world.js';
 import { RELIC_NAMES } from './relics.js';
 import { TIDE_INTERVAL } from './tide.js';
+import { DUSK_PHASE } from './weather.js';
 
 export const DESIGN_WIDTH = 1280;
 export const DESIGN_HEIGHT = 720;
@@ -247,7 +248,7 @@ export function drawHUD(ctx, game) {
   // The tide, top centre.
   const tideWidth = 300;
   const tideX = width / 2 - tideWidth / 2;
-  panel(ctx, tideX - 16, 20, tideWidth + 32, 62, 14);
+  panel(ctx, tideX - 16, 20, tideWidth + 32, 86, 14);
   const fraction = game.tide.countdown / TIDE_INTERVAL;
   label(ctx, 'DARK TIDE', tideX, 43, 12, 'rgba(202, 170, 236, 0.9)', 'left', 700);
   label(ctx, `${game.tide.countdown.toFixed(1)}s`, tideX + tideWidth, 43, 15, '#dcc0ff', 'right', 700);
@@ -259,8 +260,11 @@ export function drawHUD(ctx, game) {
   ctx.strokeStyle = 'rgba(220, 200, 255, 0.35)';
   ctx.lineWidth = 1;
   ctx.strokeRect(tideX + 0.5, 52.5, tideWidth - 1, 11);
-  label(ctx, `WATER AT ${game.tide.level} · ${game.relics.takenCount} TAKEN`, tideX, 76, 11,
+  label(ctx, `WATER AT ${game.tide.level} · ${game.relics.takenCount} TAKEN`, tideX, 78, 11,
     'rgba(210, 186, 240, 0.75)', 'left', 600);
+  // The sky names its weather and its phase so both are part of the run.
+  label(ctx, `${game.weather.name} · ${game.dusk ? DUSK_PHASE.name : 'High Sun'}`, tideX, 96, 11,
+    game.dusk ? '#ffb27a' : 'rgba(210, 186, 240, 0.75)', 'left', 600);
 
   // Minimap, top right.
   drawMinimap(ctx, game, width - 24 - 176, 26, 176);
@@ -339,27 +343,24 @@ export function drawTitle(ctx, game, time) {
   label(ctx, 'a voxel valley of sun, mirrors and a rising dark', width / 2, 272, 21,
     'rgba(255, 233, 190, 0.92)', 'center', 500);
 
-  panel(ctx, width / 2 - 300, 306, 600, 214, 16, 'rgba(28, 18, 40, 0.58)');
+  // Three short lines: enough to start playing, little enough to see the valley.
+  panel(ctx, width / 2 - 300, 306, 600, 150, 16, 'rgba(28, 18, 40, 0.58)');
   const lines = [
-    ['MINE', 'sun crystals from the valley walls'],
-    ['AIM', 'mirrors (R turns them) to bend the light'],
-    ['LINK', 'two prisms and the beam hardens into a bridge'],
-    ['WALK', 'the light across the gorge to its six relics'],
-    ['HURRY', 'the dark tide rises every 15 seconds'],
+    ['MINE', 'crystals, bend mirrors, link prisms into a light bridge'],
+    ['CROSS', 'that bridge to the six relics — one waits on the far shelf'],
+    ['BEAT', 'the dark tide, which rises every 15 seconds'],
   ];
   lines.forEach(([verb, rest], i) => {
-    label(ctx, verb, width / 2 - 268, 342 + i * 34, 15, GOLD, 'left', 700);
-    label(ctx, rest, width / 2 - 178, 342 + i * 34, 15, 'rgba(255, 240, 212, 0.88)', 'left', 500);
+    label(ctx, verb, width / 2 - 268, 344 + i * 36, 15, GOLD, 'left', 700);
+    label(ctx, rest, width / 2 - 178, 344 + i * 36, 15, 'rgba(255, 240, 212, 0.88)', 'left', 500);
   });
 
-  const pulse = 0.6 + 0.4 * Math.sin(time * 3);
+  const pulse = 0.8 + 0.2 * Math.sin(time * 3);
   ctx.globalAlpha = pulse;
   label(ctx, 'CLICK TO BEGIN', width / 2, height - 132, 30, '#fff6dc', 'center', 800);
   ctx.globalAlpha = 1;
   label(ctx, 'WASD move · Space jump · Left click mine · Right click build · 1-5 hotbar · R turn · Shift sprint',
     width / 2, height - 92, 13, 'rgba(255, 240, 214, 0.75)', 'center', 500);
-  label(ctx, 'lit relics push the tide back a step · fall in and the dark spits you out',
-    width / 2, height - 68, 13, 'rgba(255, 240, 214, 0.55)', 'center', 500);
 }
 
 export function drawWin(ctx, game) {
@@ -372,7 +373,7 @@ export function drawWin(ctx, game) {
     width / 2, height / 2 - 22, 16, 'rgba(255, 240, 205, 0.9)', 'center', 500);
   label(ctx, `lit all six in ${game.stats.elapsed.toFixed(1)}s · tide rose ${game.stats.tideSteps} steps`,
     width / 2, height / 2 + 22, 16, GOLD, 'center', 600);
-  label(ctx, 'the valley keeps its golden hour', width / 2, height / 2 + 52, 14,
+  label(ctx, 'the valley keeps its light', width / 2, height / 2 + 52, 14,
     'rgba(255, 240, 205, 0.7)', 'center', 500);
   label(ctx, 'PRESS R TO WALK IT AGAIN', width / 2, height / 2 + 108, 22, '#fff6dc', 'center', 700);
 }

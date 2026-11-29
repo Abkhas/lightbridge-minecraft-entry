@@ -13,6 +13,7 @@ import { Input } from './input.js';
 import { Audio } from './audio.js';
 import { HOTBAR, drawHUD, drawTitle, drawWin, drawLose } from './hud.js';
 import { stageShot } from './shots.js';
+import { weatherAt, duskPhaseAt, DUSK_PHASE } from './weather.js';
 
 const PLACEABLE = {
   crystal: B.CRYSTAL,
@@ -97,6 +98,9 @@ class Game {
     this.facing = 4;
     this.stats = { elapsed: 0, tideSteps: 0 };
     this.toast = null;
+    this.weather = weatherAt(0);
+    this.dusk = false;
+    document.body.classList.remove('wane');
     this.recompute();
   }
 
@@ -287,6 +291,19 @@ class Game {
       if (this.toast.time <= 0) this.toast = null;
     }
 
+    // The sky names itself as the run goes on: a weather condition on a slow
+    // cycle, then the valley's dusk phase once the sun has slid below the rim.
+    // Staged screenshots inherit the phase from their staged elapsed time.
+    const weather = weatherAt(this.stats.elapsed);
+    if (!this.staged && this.weather && weather.id !== this.weather.id) {
+      this.say(`${weather.name.toLowerCase()} moves in`);
+    }
+    this.weather = weather;
+    const dusk = this.state !== 'title' && duskPhaseAt(this.stats.elapsed);
+    if (!this.staged && dusk && !this.dusk) this.say(`${DUSK_PHASE.name.toLowerCase()} begins`);
+    this.dusk = dusk;
+    document.body.classList.toggle('wane', dusk);
+
     if (this.fixedCamera) {
       this.camera = this.fixedCamera;
       return;
@@ -340,13 +357,20 @@ class Game {
 
   objective() {
     const lowest = this.relics.lowestDark();
+    let status;
+    if (lowest >= 0) {
+      status = `Lowest dark relic: ${RELIC_NAMES[lowest]} · the tide takes it at water ${PILLARS[lowest].top + 1}`;
+    } else if (this.relics.allLit) {
+      status = 'every relic burns — the tide falls back';
+    } else {
+      const lost = this.relics.takenCount;
+      status = `${lost} relic${lost === 1 ? '' : 's'} lost · keep the light ahead of the water`;
+    }
     return {
       title: 'THE TASK',
       lines: [
         'Mine sun crystals, aim mirrors, link prisms into a bridge.',
-        lowest >= 0
-          ? `Lowest dark relic: ${RELIC_NAMES[lowest]} · the tide takes it at water ${PILLARS[lowest].top + 1}`
-          : 'every relic is lit — hold on',
+        status,
         `Holding ${HOTBAR[this.selected].name} · right click builds · R turns`,
       ],
     };
@@ -363,6 +387,8 @@ class Game {
       time: this.time,
       showPlayer: this.state !== 'title',
       relics: this.relics.positions,
+      weather: this.weather,
+      dusk: this.dusk,
     };
     this.renderer.render(scene);
 
@@ -382,6 +408,8 @@ class Game {
       viewport: this.viewport,
       paused: this.paused,
       state: this.state,
+      weather: this.weather,
+      dusk: this.dusk,
     };
     this.hud.clearRect(0, 0, this.viewport.width, this.viewport.height);
     if (this.state === 'title') drawTitle(this.hud, view, this.time);
