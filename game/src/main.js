@@ -536,7 +536,7 @@ class Game {
       this.dimWave = stillWaiting;
     }
 
-    // Cinder Wind hurries the water along; the day's own clock is the ceiling.
+    // Ember Rain hurries the water along; the day's own clock is the ceiling.
     const cinder = this.weather?.id === 'cinder';
     this.tide.setInterval(cinder ? Math.max(5, this.dayInterval() * 0.6) : this.dayInterval());
 

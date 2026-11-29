@@ -22,7 +22,7 @@ export class Tide {
     this.lastEvent = null;
   }
 
-  /** The clock can quicken (a later day, the Cinder Wind); it never rewinds the water. */
+  /** The clock can quicken (a later day, the Ember Rain); it never rewinds the water. */
   setInterval(seconds) {
     if (Math.abs(seconds - this.interval) < 0.01) return;
     this.interval = seconds;

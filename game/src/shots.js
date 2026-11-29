@@ -1,8 +1,8 @@
 // Screenshot scenes: ?shot=start|play|crest|win stages the game in a chosen
-// moment so the four screenshots show the title, the twist at work with the
-// dusk shelf in frame, the tide at its crest on the last relic, and the win
-// screen over a shelf whose relic, grove and tower all read. Nothing here runs
-// during normal play.
+// moment so the four screenshots show the title with a best run, the ember
+// shelf itself (lantern line, glowing grove, beacon tower, one shard), the tide
+// at its crest under Ember Rain, and the win card with all eight shards. Nothing
+// here runs during normal play.
 
 import { B, PLATEAU_TOP } from './world.js';
 
@@ -48,8 +48,7 @@ export function stageShot(name, game) {
     set(game, 18, 10, 17, B.PRISM, 0);
     set(game, 18, 10, 32, B.PRISM, 0);
     // A crystal east of the dais throws its beam west across the sixth relic, so
-    // the plateau's own relic burns in the same frame as the valley bridge
-    // without standing between a northern camera and the beacon.
+    // the shelf's own relic burns.
     set(game, 37, PLATEAU_TOP + 1, 41, B.CRYSTAL, 1);
     game.recompute();
     game.tide.level = 6.4;
@@ -58,11 +57,13 @@ export function stageShot(name, game) {
     game.counts.mirror = 9;
     game.counts.prism = 8;
     game.counts.crystal = 4;
-    stand(game, 24.6, 16.6, Math.PI, -0.2);
-    // High over the north rim, far enough south to hold the chasm's bridge, the
-    // shelf's relic, the ember grove and the light tower in one frame.
-    game.fixedCamera = camera(game, [26, 23, 8], [28, 12, 38], 68);
-    game.toast = { text: 'a light bridge holds · the shelf relic burns', time: 3.4 };
+    // The cover is the second biome itself: the walker stands on the shelf while
+    // the frame holds the lantern line, the glowing grove, the beacon tower and
+    // one uncollected sun shard hanging over the grove's east edge.
+    game.stats.elapsed = 26;
+    stand(game, 19, 39, 4.0, -0.05);
+    game.fixedCamera = camera(game, [10, 21, 33.5], [26, 19, 47], 70);
+    game.toast = { text: 'the ember shelf · the grove keeps its own light', time: 3.4 };
     return;
   }
 
@@ -80,32 +81,37 @@ export function stageShot(name, game) {
     game.tide.level = 18;
     game.tide.timer = 0.9;
     game.tide.steps = 12;
-    game.stats.elapsed = 118;
+    // Ember Rain (weather index 3): the crest is staged under falling embers.
+    game.stats.elapsed = 138;
     game.stats.tideSteps = 12;
     stand(game, 24.5, 24.5, Math.PI, -0.05, 20.02);
-    game.fixedCamera = camera(game, [33, 20.4, 18.5], [24, 19.3, 25.5], 62);
-    game.toast = { text: 'the tide crests and the light holds', time: 3.4 };
+    game.fixedCamera = camera(game, [44, 22, 25], [14, 17.5, 25], 64);
+    game.toast = { text: 'the tide crests under the ember rain', time: 3.4 };
     return;
   }
 
   if (name === 'win') {
     game.state = 'win';
-    // All six burn and the dusk phase has settled: the win card sits low so the
-    // shelf's lit relic, ember grove and beacon tower all stay in the frame above it.
+    // All six burn, all eight shards are found, and Ember Rain crosses The Ember
+    // Wane: the win card sits low so the shelf's lit relic, glowing grove and
+    // beacon tower stay in the frame above it, with the SHARDKEEPER line earned.
     game.relics.state = ['lit', 'lit', 'lit', 'lit', 'lit', 'lit'];
+    for (const shard of game.shards) shard.collected = true;
     game.tide.level = 9;
     game.tide.timer = 8;
     game.tide.steps = 9;
-    game.stats.elapsed = 132;
+    game.stats.elapsed = 140;
     game.stats.tideSteps = 9;
     stand(game, 30, 38, Math.PI, -0.1);
-    game.fixedCamera = camera(game, [20, 26, 28], [30, 16, 43], 64);
+    game.fixedCamera = camera(game, [23, 24, 32], [33, 16, 43], 66);
     game.toast = null;
     return;
   }
 
-  // 'start': the title card over the valley, seen from above the north rim.
+  // 'start': the title card over the valley, seen from above the north rim, with
+  // a best run on file so the card carries that line.
   game.state = 'title';
+  game.best = 8640;
   game.fixedCamera = { eye: [24, 19.5, 3], target: [24, 5, 27], fov: 62 };
 }
 

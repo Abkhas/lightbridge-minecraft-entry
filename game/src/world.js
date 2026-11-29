@@ -53,9 +53,9 @@ export const BLOCK_DEFS = {
   [B.LANTERN]: { name: 'lantern', color: [1.0, 0.72, 0.42], opaque: true, solid: true, mine: true, glow: 1.0 },
   [B.TRUNK]: { name: 'sunwood', color: [0.46, 0.31, 0.21], opaque: true, solid: true, mine: true },
   [B.LEAF]: { name: 'sunleaf', color: [0.88, 0.78, 0.26], opaque: true, solid: true, mine: true },
-  [B.EMBER_ROCK]: { name: 'ember rock', color: [0.31, 0.21, 0.27], opaque: true, solid: true, mine: true },
-  [B.DUSK_TURF]: { name: 'dusk moss', color: [0.50, 0.27, 0.30], opaque: true, solid: true, mine: true },
-  [B.DUSK_CRYSTAL]: { name: 'ember crystal', color: [1.0, 0.52, 0.24], opaque: true, solid: true, mine: true, glow: 1.0 },
+  [B.EMBER_ROCK]: { name: 'ember rock', color: [0.38, 0.22, 0.23], opaque: true, solid: true, mine: true },
+  [B.DUSK_TURF]: { name: 'dusk moss', color: [0.55, 0.29, 0.28], opaque: true, solid: true, mine: true },
+  [B.DUSK_CRYSTAL]: { name: 'ember crystal', color: [1.0, 0.64, 0.3], opaque: true, solid: true, mine: true, glow: 1.0 },
   [B.TOWER_STONE]: { name: 'tower stone', color: [0.64, 0.50, 0.45], opaque: true, solid: true, mine: false },
   [B.EMBER_LAMP]: { name: 'ember lamp', color: [1.0, 0.58, 0.26], opaque: true, solid: true, mine: true, glow: 1.0 },
 };
@@ -76,6 +76,14 @@ export const PLATEAU_TOP = 15;
 const PLATEAU_RAMP_Z = 40; // terraces climb one block per column up to here
 const GROVE_Z0 = PLATEAU_RAMP_Z + 1;
 export const TOWER = { x: 24, z: 43, top: 23 };
+
+// Ember lamps on posts: a row along the shelf's north edge, a pair up the
+// approach, and two flanking the walk to the dais.
+const LANTERN_POSTS = [
+  [7, 35], [13, 35], [19, 35], [29, 35], [35, 35], [41, 35],
+  [13, 38], [19, 38], [29, 38], [35, 38],
+  [29, 44], [37, 44],
+];
 
 // How deep into the dusk biome a column sits: 0 in the golden valley, 1 on the shelf.
 // The renderer fades its fog toward dusk with this, so the air changes on the cliff.
@@ -314,6 +322,16 @@ export class World {
           if (Math.abs(nx - TOWER.x) >= 3) this.set(nx, PLATEAU_TOP + 1, z, B.DUSK_CRYSTAL);
         }
       }
+    }
+
+    // Lantern posts along the shelf's north edge and up the approach to the dais:
+    // a lit line of ember lamps, so the second biome reads as a different place
+    // from the first step onto it. Each post sits on whatever terrace it finds.
+    for (const [x, z] of LANTERN_POSTS) {
+      const base = this.terrainAt(x, z);
+      if (base < 0) continue;
+      this.set(x, base + 1, z, B.TOWER_STONE);
+      this.set(x, base + 2, z, B.EMBER_LAMP);
     }
 
     // The light tower: a square shaft, a balcony, and an ember beacon on top that

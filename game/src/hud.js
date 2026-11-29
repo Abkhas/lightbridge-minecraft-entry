@@ -322,15 +322,16 @@ export function drawHUD(ctx, game) {
   label(ctx, `MIRRORS ${game.counts.mirrorPlaced}`, width - 24 - 168, 251, 13, '#dfeaf2', 'left', 700);
   label(ctx, `PRISMS ${game.counts.prismPlaced}`, width - 24 - 8, 251, 13, CYAN, 'right', 700);
 
-  // Objective, bottom left.
-  panel(ctx, 24, game.viewport.height - 132, 392, 108, 14);
-  label(ctx, game.objective.title, 42, game.viewport.height - 104, 13, GOLD, 'left', 700);
-  game.objective.lines.forEach((line, i) => {
-    label(ctx, line, 42, game.viewport.height - 82 + i * 20, 14, 'rgba(255, 238, 208, 0.85)', 'left', 500);
-  });
+  // Objective and hotbar sit under the win banner, so the card owns that band.
+  if (game.state !== 'win') {
+    panel(ctx, 24, game.viewport.height - 132, 392, 108, 14);
+    label(ctx, game.objective.title, 42, game.viewport.height - 104, 13, GOLD, 'left', 700);
+    game.objective.lines.forEach((line, i) => {
+      label(ctx, line, 42, game.viewport.height - 82 + i * 20, 14, 'rgba(255, 238, 208, 0.85)', 'left', 500);
+    });
 
-  // Hotbar.
-  drawHotbar(ctx, game, width / 2, game.viewport.height - 86);
+    drawHotbar(ctx, game, width / 2, game.viewport.height - 86);
+  }
 
   // Reticle.
   const rx = width / 2;
@@ -464,8 +465,8 @@ export function drawWin(ctx, game) {
   // The card is a low banner, not a centred box: the plateau's lit relic, ember
   // grove and beacon tower stay in view above it while the run's numbers sit
   // only where the hotbar and task panel used to be.
-  const bannerY = height - 246;
-  const bannerH = 234;
+  const bannerY = height - 274;
+  const bannerH = 262;
   panel(ctx, 40, bannerY, width - 80, bannerH, 20, 'rgba(34, 22, 16, 0.84)');
   label(ctx, 'EVERY RELIC BURNS', width / 2, bannerY + 52, 46, '#fff2c8', 'center', 800);
   label(ctx, `Three days, six relics a day, as ${game.weather.name} crosses ${game.dusk ? DUSK_PHASE.name : 'the high sun'}.`,
@@ -475,7 +476,11 @@ export function drawWin(ctx, game) {
     width / 2, bannerY + 146, 16, GOLD, 'center', 600);
   label(ctx, `SUN SHARDS ${game.shardCount}/8 · bonus +${(game.shardCount * 200).toLocaleString()} · SCORE ${game.score.toLocaleString()}`,
     width / 2, bannerY + 172, 15, CYAN, 'center', 600);
-  label(ctx, 'PRESS R TO WALK IT AGAIN', width / 2, bannerY + 212, 22, '#fff6dc', 'center', 700);
+  if (game.shardCount === 8) {
+    label(ctx, 'SHARDKEEPER — every sun shard found, none left in the dark',
+      width / 2, bannerY + 200, 15, GOLD_SOFT, 'center', 700);
+  }
+  label(ctx, 'PRESS R TO WALK IT AGAIN', width / 2, bannerY + 238, 22, '#fff6dc', 'center', 700);
 }
 
 export function drawLose(ctx, game) {

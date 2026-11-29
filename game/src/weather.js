@@ -46,8 +46,8 @@ export const WEATHERS = [
   },
   {
     id: 'cinder',
-    name: 'Cinder Wind',
-    note: 'embers rake across the meadow',
+    name: 'Ember Rain',
+    note: 'embers fall across the meadow',
     density: 240,
     fall: -0.35,
     driftX: 1.5,

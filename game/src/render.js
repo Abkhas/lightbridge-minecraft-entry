@@ -3,7 +3,7 @@
 // Matrices are the four-by-four kind a camera needs, written out here so the
 // game stays a handful of files with no library.
 
-import { B, BLOCK_DEFS, CHASM_Z0, CHASM_Z1, DIRS, H, W, D, TOWER, plateauMix } from './world.js';
+import { B, BLOCK_DEFS, CHASM_Z0, CHASM_Z1, DIRS, H, W, D, PLATEAU_Z0, PLATEAU_TOP, TOWER, plateauMix } from './world.js';
 
 // Two airs: the golden haze of the valley, and the ember dusk of the plateau.
 // Every vertex carries how far into the dusk it sits, so one draw covers both.
@@ -164,6 +164,9 @@ export class Renderer {
     this.glowCount = 0;
     this.playerBuffer = gl.createBuffer();
     this.playerCount = 0;
+    // Grove tips and lantern heads found while meshing, so the glow pass can light them.
+    this.groveGlow = [];
+    this.lampGlow = [];
     gl.enable(gl.DEPTH_TEST);
     gl.clearColor(0, 0, 0, 0);
   }
@@ -205,6 +208,8 @@ export class Renderer {
   /** Rebuild the valley's opaque mesh: only the faces you could see are emitted. */
   rebuildStatic(world) {
     const mesh = new MeshBuilder();
+    this.groveGlow = [];
+    this.lampGlow = [];
     for (let y = 0; y < H; y++) {
       for (let z = 0; z < D; z++) {
         for (let x = 0; x < W; x++) {
@@ -228,6 +233,10 @@ export class Renderer {
             mesh.box(x + 0.5, y + 0.5, z + 0.5, 0.62, 0.62, 0.62, def.color, 0, 1.15 * jitter);
             continue;
           }
+          if (id === B.LANTERN || id === B.EMBER_LAMP) {
+            // Lantern heads keep their own small light in the glow pass.
+            this.lampGlow.push([x + 0.5, y + 0.5, z + 0.5]);
+          }
           if (id === B.CRYSTAL || id === B.LANTERN || id === B.EMBER_LAMP) {
             mesh.box(x + 0.5, y + 0.5, z + 0.5, 0.58, 0.7, 0.58, def.color, 0, 1.2 * jitter);
             continue;
@@ -235,7 +244,9 @@ export class Renderer {
           if (id === B.DUSK_CRYSTAL) {
             // Slimmer and taller than a sun crystal, so the grove reads as a wood.
             const lean = Math.sin(x * 1.7 + z * 2.3) * 0.09;
-            mesh.box(x + 0.5, y + 0.5, z + 0.5, 0.42, 0.94, 0.42, def.color, lean, 1.22 * jitter);
+            mesh.box(x + 0.5, y + 0.5, z + 0.5, 0.42, 0.94, 0.42, def.color, lean, 1.45 * jitter);
+            // Remember the top of each stalk: the glow pass hangs an ember halo there.
+            if (world.get(x, y + 1, z) !== B.DUSK_CRYSTAL) this.groveGlow.push([x + 0.5, y + 0.5, z + 0.5]);
             continue;
           }
           let tint = blockJitter(x, y, z);
@@ -327,9 +338,11 @@ export class Renderer {
       const bob = Math.sin(time * 1.8 + relic.index * 1.7) * 0.08;
       const cy = relic.y + bob;
       if (relic.state === 'lit') {
-        mesh.box(relic.x, cy, relic.z, 0.62, 0.62, 0.62, [1.0, 0.9, 0.5], 0.6 + time * 0.5, 1.6);
-        mesh.box(relic.x, cy, relic.z, 1.7, 1.7, 1.7, [1.0, 0.8, 0.32], 0, 0.62);
-        mesh.box(relic.x, 18 - (18 - cy) / 2, relic.z, 0.42, 18 - cy, 0.42, [1.0, 0.84, 0.4], 0, 0.55);
+        // Halo, shaft, then the bright core last, so the core is not hidden
+        // behind its own dim glow.
+        mesh.box(relic.x, cy, relic.z, 1.7, 1.7, 1.7, [1.0, 0.6, 0.2], 0, 0.72);
+        mesh.box(relic.x, 18 - (18 - cy) / 2, relic.z, 0.7, 18 - cy, 0.7, [1.0, 0.74, 0.26], 0, 0.7);
+        mesh.box(relic.x, cy, relic.z, 0.9, 0.9, 0.9, [1.0, 0.78, 0.26], 0.6 + time * 0.5, 1.2);
       } else if (relic.state === 'taken') {
         mesh.box(relic.x, cy - 0.2, relic.z, 0.42, 0.42, 0.42, [0.22, 0.12, 0.3], 0.4, 0.9);
       } else {
@@ -353,15 +366,47 @@ export class Renderer {
     mesh.box(TOWER.x + 0.5, flameY, TOWER.z + 0.5, 0.7, 1.1, 0.7, [1.0, 0.72, 0.34], 0.5 + time * 0.4, 1.9);
     mesh.box(TOWER.x + 0.5, flameY + 0.9, TOWER.z + 0.5, 0.36, 0.8, 0.36, [1.0, 0.55, 0.2], 0.4 - time * 0.3, 1.7);
 
+    // The grove glows: every stalk tip carries its own ember halo, so the wood
+    // reads as a field of light from across the shelf rather than orange sticks.
+    for (const [gx, gy, gz] of this.groveGlow) {
+      const breathe = 0.85 + 0.15 * Math.sin(time * 2.1 + gx * 1.3 + gz * 0.7);
+      mesh.box(gx, gy + 0.34, gz, 0.16, 0.56, 0.16, [1.0, 0.88, 0.58], 0.4, 1.9 * breathe);
+    }
+
+    // Ember lamps and the valley's lanterns each carry a warm bead of light, so
+    // the posts along the shelf read as a lit line even in a wide frame.
+    for (const [lx, ly, lz] of this.lampGlow) {
+      const flicker = 0.88 + 0.12 * Math.sin(time * 3.1 + lx * 2.3 + lz * 1.1);
+      mesh.fog = plateauMix(lz);
+      mesh.box(lx, ly + 0.1, lz, 0.62, 0.62, 0.62, [1.0, 0.62, 0.28], 0, 0.95 * flicker);
+      mesh.box(lx, ly + 0.1, lz, 0.2, 0.26, 0.2, [1.0, 0.88, 0.56], 0, 1.9 * flicker);
+    }
+
+    // The shelf keeps its own air, whatever the sky is doing: ember motes lift
+    // off the ember rock and drift, so the second biome is never quite still.
+    for (let i = 0; i < 90; i++) {
+      const rx = hash(i * 1.91 + 0.3);
+      const rz = hash(i * 3.43 + 7.7);
+      const ry = hash(i * 6.17 + 2.9);
+      const spanZ = D - PLATEAU_Z0 + 2;
+      const x = 2 + wrap(rx * (W - 4) + time * (0.12 + (i % 3) * 0.05), W - 4);
+      const z = PLATEAU_Z0 - 1 + wrap(rz * spanZ, spanZ);
+      const y = PLATEAU_TOP - 1.5 + wrap(ry * 8 + time * (0.18 + (i % 4) * 0.06), 8);
+      mesh.fog = 1;
+      mesh.box(x, y, z, 0.085, 0.085, 0.085, [1.0, 0.58, 0.26], i * 0.9, 1.35);
+    }
+
     // Sun Shards: a bright shard bobbing where the valley hides it, waiting to
     // be walked into. Collected ones stop drawing.
     for (const shard of scene.shards ?? []) {
       if (shard.collected) continue;
       mesh.fog = plateauMix(shard.z);
       const bob = Math.sin(time * 2.1 + shard.x) * 0.12;
-      mesh.box(shard.x, shard.y + bob, shard.z, 0.34, 0.62, 0.34,
-        [1.0, 0.88, 0.45], time * 1.1 + shard.z, 1.9);
-      mesh.box(shard.x, shard.y + bob, shard.z, 0.95, 0.95, 0.95, [1.0, 0.78, 0.3], 0, 0.5);
+      // Soft halo first, then the bright shard on top: a dim halo drawn last
+      // would hide the shard behind its own glow.
+      mesh.box(shard.x, shard.y + bob, shard.z, 1.1, 1.1, 1.1, [1.0, 0.55, 0.18], 0, 0.95);
+      mesh.box(shard.x, shard.y + bob, shard.z, 0.42, 0.92, 0.42,
+        [1.0, 0.84, 0.36], time * 1.1 + shard.z, 1.15);
     }
 
     // Weather: named motes drifting with the current condition, each carrying
@@ -379,8 +424,8 @@ export class Renderer {
         mesh.fog = plateauMix(z);
         mesh.box(x, y, z, weather.size, weather.size, weather.size, weather.color, i * 0.7, weather.brightness);
       }
-      // Cinder Wind also rains embers: fast, long streaks the motes alone cannot
-      // read as, so the phase is felt as well as named.
+      // Ember Rain also falls as fast, long streaks the motes alone cannot read
+      // as, so the phase is felt as well as named.
       if (weather.emberRain) {
         for (let i = 0; i < 110; i++) {
           const rx = hash(i * 3.17 + 0.8);
