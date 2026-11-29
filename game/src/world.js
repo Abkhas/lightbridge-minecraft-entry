@@ -12,9 +12,13 @@ export const GROUND = 9;
 export const CHASM_Z0 = 19;
 export const CHASM_Z1 = 30;
 export const CHASM_FLOOR = 1;
+// The dusk plateau starts at z 34; z 31-33 stays the valley's south rim.
+export const PLATEAU_Z0 = 34;
 
 export const SPAWN = { x: 24, y: GROUND + 2, z: 12 };
 
+// The dusk shelf beyond the gorge has its own materials, all ember orange and
+// deep violet, so the second biome reads as a different place at a glance.
 export const B = {
   AIR: 0,
   STONE: 1,
@@ -29,6 +33,11 @@ export const B = {
   LANTERN: 10,
   TRUNK: 11,
   LEAF: 12,
+  EMBER_ROCK: 13,
+  DUSK_TURF: 14,
+  DUSK_CRYSTAL: 15,
+  TOWER_STONE: 16,
+  EMBER_LAMP: 17,
 };
 
 export const BLOCK_DEFS = {
@@ -44,6 +53,11 @@ export const BLOCK_DEFS = {
   [B.LANTERN]: { name: 'lantern', color: [1.0, 0.72, 0.42], opaque: true, solid: true, mine: true, glow: 1.0 },
   [B.TRUNK]: { name: 'sunwood', color: [0.46, 0.31, 0.21], opaque: true, solid: true, mine: true },
   [B.LEAF]: { name: 'sunleaf', color: [0.88, 0.78, 0.26], opaque: true, solid: true, mine: true },
+  [B.EMBER_ROCK]: { name: 'ember rock', color: [0.31, 0.21, 0.27], opaque: true, solid: true, mine: true },
+  [B.DUSK_TURF]: { name: 'dusk moss', color: [0.50, 0.27, 0.30], opaque: true, solid: true, mine: true },
+  [B.DUSK_CRYSTAL]: { name: 'ember crystal', color: [1.0, 0.52, 0.24], opaque: true, solid: true, mine: true, glow: 1.0 },
+  [B.TOWER_STONE]: { name: 'tower stone', color: [0.64, 0.50, 0.45], opaque: true, solid: true, mine: false },
+  [B.EMBER_LAMP]: { name: 'ember lamp', color: [1.0, 0.58, 0.26], opaque: true, solid: true, mine: true, glow: 1.0 },
 };
 
 // Six facings, shared by mirrors (which bend a beam to it) and sun crystals.
@@ -55,6 +69,20 @@ export const DIRS = [
   { x: 0, y: 0, z: 1, name: '+z' },
   { x: 0, y: 0, z: -1, name: '-z' },
 ];
+
+// The shelf's flat top, the strip where the shelf climbs to it, and the grove
+// beyond that. The tower is the landmark whose ember beacon shows over the shelf.
+export const PLATEAU_TOP = 15;
+const PLATEAU_RAMP_Z = 40; // terraces climb one block per column up to here
+const GROVE_Z0 = PLATEAU_RAMP_Z + 1;
+export const TOWER = { x: 24, z: 43, top: 23 };
+
+// How deep into the dusk biome a column sits: 0 in the golden valley, 1 on the shelf.
+// The renderer fades its fog toward dusk with this, so the air changes on the cliff.
+export function plateauMix(z) {
+  const t = Math.min(1, Math.max(0, (z - (PLATEAU_Z0 - 3)) / 4));
+  return t * t * (3 - 2 * t);
+}
 
 export const PILLARS = [
   { x: 9, z: 23, top: 7 },
@@ -224,8 +252,92 @@ export class World {
     this.set(24, GROUND + 1, 31, B.PRISM, 0);
     for (const [x, z] of [[21, 17], [27, 17], [21, 31], [27, 31]]) this.set(x, GROUND + 1, z, B.LANTERN);
 
+    this.generatePlateau(random);
+
     this.dirty = true;
     return this;
+  }
+
+  /**
+   * The second biome, south of the gorge: a high stone shelf in its own dusk
+   * palette, terraced up from the valley floor so it can be walked onto, with a
+   * crystal grove far denser than the valley's veins and one light tower to
+   * steer by. It is scenery only: no relic, beam or tide touches it.
+   */
+  generatePlateau(random) {
+    const ground = new Int8Array(W);
+    // Climb from the rim exactly one block per column, whatever the rim's height is.
+    for (let x = 0; x < W; x++) ground[x] = Math.max(0, this.terrainAt(x, PLATEAU_Z0 - 1));
+
+    for (let z = PLATEAU_Z0; z < D; z++) {
+      for (let x = 0; x < W; x++) {
+        // One block of rise per column off the rim, then a flat shelf.
+        const terraced = Math.min(PLATEAU_TOP, ground[x] + (z - PLATEAU_Z0 + 1));
+        const top = z < PLATEAU_RAMP_Z ? terraced : PLATEAU_TOP;
+        // Clear whatever the valley grew here, then lay the shelf down fresh.
+        for (let y = 0; y < H; y++) this.set(x, y, z, B.AIR);
+        for (let y = 0; y <= top; y++) {
+          let id = B.EMBER_ROCK;
+          if (y === top) id = B.DUSK_TURF;
+          else if (y === 0 || y % 5 === 0) id = B.BASALT; // dark strata in the cliff face
+          this.set(x, y, z, id);
+        }
+      }
+    }
+
+    // The crystal grove: ember crystals in stands, thick enough to read as a wood.
+    for (let z = GROVE_Z0; z < D - 1; z++) {
+      for (let x = 2; x < W - 2; x++) {
+        if (Math.abs(x - TOWER.x) < 4 && Math.abs(z - TOWER.z) < 4) continue;
+        if (random() > 0.16) continue;
+        const height = 2 + Math.floor(random() * 3);
+        for (let dy = 1; dy <= height; dy++) this.set(x, PLATEAU_TOP + dy, z, B.DUSK_CRYSTAL);
+        // A shorter shard leaning beside the stalk.
+        if (random() < 0.5) {
+          const nx = x + (random() < 0.5 ? 1 : -1);
+          if (Math.abs(nx - TOWER.x) >= 3) this.set(nx, PLATEAU_TOP + 1, z, B.DUSK_CRYSTAL);
+        }
+      }
+    }
+
+    // The light tower: a square shaft, a balcony, and an ember beacon on top that
+    // is still burning when you look back from the north rim.
+    for (let y = PLATEAU_TOP + 1; y <= 19; y++) {
+      // Banded masonry, so the shaft is not one flat grey slab up close.
+      const id = y % 3 === 0 ? B.EMBER_ROCK : B.TOWER_STONE;
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dz = -1; dz <= 1; dz++) this.set(TOWER.x + dx, y, TOWER.z + dz, id);
+      }
+    }
+    for (let dx = -2; dx <= 2; dx++) {
+      for (let dz = -2; dz <= 2; dz++) this.set(TOWER.x + dx, 20, TOWER.z + dz, B.TOWER_STONE);
+    }
+    for (const [dx, dz] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) {
+      this.set(TOWER.x + dx, 21, TOWER.z + dz, B.TOWER_STONE);
+      this.set(TOWER.x + dx, 22, TOWER.z + dz, B.EMBER_LAMP);
+      this.set(TOWER.x + dx, 23, TOWER.z + dz, B.EMBER_LAMP);
+    }
+    for (let y = 21; y <= 23; y++) this.set(TOWER.x, y, TOWER.z, B.EMBER_LAMP);
+
+    // A valley tree just short of the shelf keeps its trunk, but a crown whose
+    // tree stood on the shelf would be left hanging in the air over the rim.
+    for (let z = PLATEAU_Z0 - 3; z < PLATEAU_Z0; z++) {
+      for (let x = 0; x < W; x++) {
+        for (let y = this.terrainAt(x, z) + 6; y < H; y++) {
+          const id = this.get(x, y, z);
+          if (id === B.LEAF || id === B.TRUNK) this.set(x, y, z, B.AIR);
+        }
+      }
+    }
+  }
+
+  /** The highest solid block that is ground rather than a tree's canopy. */
+  terrainAt(x, z) {
+    for (let y = H - 1; y >= 0; y--) {
+      const id = this.get(x, y, z);
+      if (id !== B.LEAF && id !== B.TRUNK && BLOCK_DEFS[id]?.solid) return y;
+    }
+    return -1;
   }
 
   /** The highest solid block in a column, or -1 for a column over the chasm. */

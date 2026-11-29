@@ -3,9 +3,12 @@
 // Matrices are the four-by-four kind a camera needs, written out here so the
 // game stays a handful of files with no library.
 
-import { B, BLOCK_DEFS, CHASM_Z0, CHASM_Z1, DIRS, H, W, D } from './world.js';
+import { B, BLOCK_DEFS, CHASM_Z0, CHASM_Z1, DIRS, H, W, D, TOWER, plateauMix } from './world.js';
 
+// Two airs: the golden haze of the valley, and the ember dusk of the plateau.
+// Every vertex carries how far into the dusk it sits, so one draw covers both.
 const FOG_COLOR = [0.91, 0.66, 0.44];
+const FOG_DUSK = [0.52, 0.21, 0.29];
 
 function perspective(fovDeg, aspect, near, far) {
   const f = 1 / Math.tan((fovDeg * Math.PI) / 360);
@@ -45,14 +48,17 @@ function lookAt(eye, target, up) {
 const VERTEX_SHADER = `
 attribute vec3 aPos;
 attribute vec3 aColor;
+attribute float aFog;
 uniform mat4 uView;
 uniform mat4 uProj;
 varying vec3 vColor;
 varying float vFog;
+varying float vFogMix;
 void main() {
   vec4 view = uView * vec4(aPos, 1.0);
   gl_Position = uProj * view;
   vColor = aColor;
+  vFogMix = aFog;
   vFog = clamp((-view.z - 22.0) / 66.0, 0.0, 1.0);
 }`;
 
@@ -61,10 +67,13 @@ precision mediump float;
 uniform vec3 uTint;
 uniform float uAlpha;
 uniform vec3 uFog;
+uniform vec3 uFogDusk;
 varying vec3 vColor;
 varying float vFog;
+varying float vFogMix;
 void main() {
-  vec3 c = mix(vColor * uTint, uFog, vFog * 0.8);
+  vec3 fogColor = mix(uFog, uFogDusk, vFogMix);
+  vec3 c = mix(vColor * uTint, fogColor, vFog * 0.8);
   gl_FragColor = vec4(c, uAlpha);
 }`;
 
@@ -88,6 +97,8 @@ class MeshBuilder {
   constructor() {
     this.positions = [];
     this.colors = [];
+    this.fogs = [];
+    this.fog = 0; // 0 golden valley air, 1 dusk plateau air; set per block
   }
 
   get count() {
@@ -99,6 +110,7 @@ class MeshBuilder {
       for (const v of [a, b, c]) {
         this.positions.push(v[0], v[1], v[2]);
         this.colors.push(color[0], color[1], color[2]);
+        this.fogs.push(this.fog);
       }
     }
   }
@@ -133,6 +145,8 @@ export class Renderer {
       uTint: gl.getUniformLocation(this.program, 'uTint'),
       uAlpha: gl.getUniformLocation(this.program, 'uAlpha'),
       uFog: gl.getUniformLocation(this.program, 'uFog'),
+      uFogDusk: gl.getUniformLocation(this.program, 'uFogDusk'),
+      aFog: gl.getAttribLocation(this.program, 'aFog'),
     };
     this.staticBuffer = gl.createBuffer();
     this.staticCount = 0;
@@ -189,6 +203,9 @@ export class Renderer {
           const def = BLOCK_DEFS[id];
           if (!def) continue;
           const jitter = blockJitter(x, y, z);
+          // The shelf's blocks carry the dusk air with them, so the biome's haze
+          // holds together whether you are standing on it or looking back at it.
+          mesh.fog = plateauMix(z);
           if (id === B.MIRROR) {
             const face = DIRS[world.facingAt(x, y, z)] ?? DIRS[4];
             const alongX = face.x !== 0;
@@ -201,13 +218,19 @@ export class Renderer {
             mesh.box(x + 0.5, y + 0.5, z + 0.5, 0.62, 0.62, 0.62, def.color, 0, 1.15 * jitter);
             continue;
           }
-          if (id === B.CRYSTAL || id === B.LANTERN) {
+          if (id === B.CRYSTAL || id === B.LANTERN || id === B.EMBER_LAMP) {
             mesh.box(x + 0.5, y + 0.5, z + 0.5, 0.58, 0.7, 0.58, def.color, 0, 1.2 * jitter);
+            continue;
+          }
+          if (id === B.DUSK_CRYSTAL) {
+            // Slimmer and taller than a sun crystal, so the grove reads as a wood.
+            const lean = Math.sin(x * 1.7 + z * 2.3) * 0.09;
+            mesh.box(x + 0.5, y + 0.5, z + 0.5, 0.42, 0.94, 0.42, def.color, lean, 1.22 * jitter);
             continue;
           }
           let tint = blockJitter(x, y, z);
           if (id === B.ORE) tint *= 1.08;
-          if (id === B.TURF || id === B.LEAF) {
+          if (id === B.TURF || id === B.LEAF || id === B.DUSK_TURF) {
             // Broad meadow patches, so the valley floor is fields rather than paint.
             tint *= 1.04 + Math.sin(x * 0.31 + 1.2) * Math.sin(z * 0.27) * 0.07;
           }
@@ -233,15 +256,16 @@ export class Renderer {
 
   upload(buffer, mesh) {
     const gl = this.gl;
-    const data = new Float32Array(mesh.positions.length + mesh.colors.length);
-    // Interleave: pos(3) then color(3) per vertex.
+    const data = new Float32Array(mesh.positions.length + mesh.colors.length + mesh.fogs.length);
+    // Interleave: pos(3), color(3), dusk mix(1) per vertex.
     for (let i = 0; i < mesh.count; i++) {
-      data[i * 6] = mesh.positions[i * 3];
-      data[i * 6 + 1] = mesh.positions[i * 3 + 1];
-      data[i * 6 + 2] = mesh.positions[i * 3 + 2];
-      data[i * 6 + 3] = mesh.colors[i * 3];
-      data[i * 6 + 4] = mesh.colors[i * 3 + 1];
-      data[i * 6 + 5] = mesh.colors[i * 3 + 2];
+      data[i * 7] = mesh.positions[i * 3];
+      data[i * 7 + 1] = mesh.positions[i * 3 + 1];
+      data[i * 7 + 2] = mesh.positions[i * 3 + 2];
+      data[i * 7 + 3] = mesh.colors[i * 3];
+      data[i * 7 + 4] = mesh.colors[i * 3 + 1];
+      data[i * 7 + 5] = mesh.colors[i * 3 + 2];
+      data[i * 7 + 6] = mesh.fogs[i];
     }
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
@@ -255,14 +279,17 @@ export class Renderer {
     gl.useProgram(this.program);
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     gl.enableVertexAttribArray(this.loc.aPos);
-    gl.vertexAttribPointer(this.loc.aPos, 3, gl.FLOAT, false, 24, 0);
+    gl.vertexAttribPointer(this.loc.aPos, 3, gl.FLOAT, false, 28, 0);
     gl.enableVertexAttribArray(this.loc.aColor);
-    gl.vertexAttribPointer(this.loc.aColor, 3, gl.FLOAT, false, 24, 12);
+    gl.vertexAttribPointer(this.loc.aColor, 3, gl.FLOAT, false, 28, 12);
+    gl.enableVertexAttribArray(this.loc.aFog);
+    gl.vertexAttribPointer(this.loc.aFog, 1, gl.FLOAT, false, 28, 24);
     gl.uniformMatrix4fv(this.loc.uView, false, view);
     gl.uniformMatrix4fv(this.loc.uProj, false, proj);
     gl.uniform3fv(this.loc.uTint, tint);
     gl.uniform1f(this.loc.uAlpha, alpha);
     gl.uniform3fv(this.loc.uFog, FOG_COLOR);
+    gl.uniform3fv(this.loc.uFogDusk, FOG_DUSK);
     gl.drawArrays(gl.TRIANGLES, 0, count);
   }
 
@@ -309,6 +336,13 @@ export class Renderer {
     mesh.box((3 + (W - 4)) / 2, level + 0.06 + swell, (CHASM_Z0 + CHASM_Z1 + 1) / 2,
       W - 7, 0.1, CHASM_Z1 - CHASM_Z0 + 1.15, [0.66, 0.4, 0.95], 0, 1.2);
 
+    // The plateau's light tower: an ember flame over the crown, visible from the
+    // far rim as the landmark you walk toward.
+    mesh.fog = 1;
+    const flameY = TOWER.top + 1.6 + Math.sin(time * 1.3) * 0.14;
+    mesh.box(TOWER.x + 0.5, flameY, TOWER.z + 0.5, 0.7, 1.1, 0.7, [1.0, 0.72, 0.34], 0.5 + time * 0.4, 1.9);
+    mesh.box(TOWER.x + 0.5, flameY + 0.9, TOWER.z + 0.5, 0.36, 0.8, 0.36, [1.0, 0.55, 0.2], 0.4 - time * 0.3, 1.7);
+
     this.upload(this.glowBuffer, mesh);
     this.glowCount = mesh.count;
     const gl = this.gl;
@@ -323,6 +357,7 @@ export class Renderer {
   drawPlayer(scene) {
     const p = scene.player;
     const mesh = new MeshBuilder();
+    mesh.fog = plateauMix(p.z);
     const yaw = p.yaw;
     const swing = Math.sin(p.walkPhase) * 0.28;
     const lift = p.onGround ? 0 : 0.06;

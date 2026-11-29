@@ -29,6 +29,28 @@
       #4a3346 100%
     );
   }
+  /* The second biome's air: a dusk wash that fades in over the golden sky when
+     the walker crosses onto the plateau, and fades back when they return. */
+  #dusk {
+    position: fixed;
+    inset: 0;
+    opacity: 0;
+    transition: opacity 1.2s ease;
+    background: linear-gradient(
+      to bottom,
+      #160f2b 0%,
+      #251638 14%,
+      #3d1f45 28%,
+      #682b41 40%,
+      #a63f31 51%,
+      #de6a2c 60%,
+      #e8944c 68%,
+      #9a5240 80%,
+      #402536 92%,
+      #1f1424 100%
+    );
+  }
+  body.dusk #dusk { opacity: 1; }
   #sun {
     position: fixed;
     left: 66%;
@@ -61,6 +83,7 @@
 </head>
 <body>
 <div id="sky"></div>
+<div id="dusk"></div>
 <div id="sun"></div>
 <canvas id="game" aria-label="LIGHTBRIDGE: a voxel valley at golden hour, where mirrors and prisms route sunbeams into walkable light bridges across a chasm, while a dark tide rises toward six Sun Relics"></canvas>
 <canvas id="hud"></canvas>

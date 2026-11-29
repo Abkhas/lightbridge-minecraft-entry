@@ -1,7 +1,7 @@
 // Everything drawn flat over the valley: the title card, the run's heads-up
 // display (relics, tide clock, minimap, hotbar), and its win and loss screens.
 
-import { W, D, H, CHASM_Z0, CHASM_Z1, BLOCK_DEFS } from './world.js';
+import { W, D, H, CHASM_Z0, CHASM_Z1, PLATEAU_Z0, BLOCK_DEFS } from './world.js';
 import { RELIC_NAMES } from './relics.js';
 import { TIDE_INTERVAL } from './tide.js';
 
@@ -204,7 +204,9 @@ function drawMinimap(ctx, game, x, y, size) {
   ctx.stroke();
   ctx.restore();
 
-  label(ctx, 'THE VALLEY', x + size / 2, y + size + 4, 11, 'rgba(255, 233, 190, 0.75)', 'center', 700);
+  // The map names the biome the walker is standing in; the shelf has its own.
+  const zone = game.player.z >= PLATEAU_Z0 ? 'THE EMBER SHELF' : 'THE VALLEY';
+  label(ctx, zone, x + size / 2, y + size + 4, 11, 'rgba(255, 233, 190, 0.75)', 'center', 700);
 }
 
 function drawHotbar(ctx, game, cx, y) {

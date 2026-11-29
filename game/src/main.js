@@ -3,7 +3,7 @@
 // link prisms into walkable light bridges, and race the dark tide to the six
 // Sun Relics. This file owns the state, the loop and the clicks that change it.
 
-import { World, B, BLOCK_DEFS, DIRS, PILLARS, W, H, D, SPAWN } from './world.js';
+import { World, B, BLOCK_DEFS, DIRS, PILLARS, PLATEAU_Z0, W, H, D, SPAWN } from './world.js';
 import { Renderer } from './render.js';
 import { Player, clampPitch } from './player.js';
 import { Relics, RELIC_NAMES } from './relics.js';
@@ -174,6 +174,10 @@ class Game {
     if (id === B.ORE || id === B.CRYSTAL) {
       this.counts.crystal += 1;
       this.say('sun crystal +1');
+    } else if (id === B.DUSK_CRYSTAL) {
+      // The grove's ember crystals work like the valley's, only warmer in the hand.
+      this.counts.crystal += 1;
+      this.say('ember crystal +1');
     } else if (id === B.MIRROR) {
       this.counts.mirror += 1;
     } else if (id === B.PRISM) {
@@ -273,6 +277,11 @@ class Game {
 
   update(dt) {
     this.time += dt;
+
+    // The sky lives in CSS behind the clear canvas, so walking onto the shelf
+    // turns the whole scene toward dusk: the second biome reads at a glance.
+    document.body.classList.toggle('dusk', this.player.z >= PLATEAU_Z0);
+
     if (this.toast) {
       this.toast.time -= dt;
       if (this.toast.time <= 0) this.toast = null;
