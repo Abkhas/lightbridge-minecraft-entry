@@ -1,10 +1,10 @@
-// Screenshot scenes: ?shot=start|play|crest|swallow stages the game in a chosen
-// moment so the four screenshots show the title, the twist at work, the tide at
-// its highest, and a relic one wave from being swallowed. Nothing here runs
+// Screenshot scenes: ?shot=start|play|crest|win stages the game in a chosen
+// moment so the four screenshots show the title, the twist at work with the
+// dusk shelf in frame, the tide at its crest on the last relic, and the win
+// screen over a shelf whose relic, grove and tower all read. Nothing here runs
 // during normal play.
 
-import { B } from './world.js';
-import { RELIC_NAMES } from './relics.js';
+import { B, PLATEAU_TOP } from './world.js';
 
 function set(game, x, y, z, id, facing = 0) {
   game.world.set(x, y, z, id, facing);
@@ -47,6 +47,10 @@ export function stageShot(name, game) {
     set(game, 18, 10, 16, B.CRYSTAL, 4);
     set(game, 18, 10, 17, B.PRISM, 0);
     set(game, 18, 10, 32, B.PRISM, 0);
+    // A crystal east of the dais throws its beam west across the sixth relic, so
+    // the plateau's own relic burns in the same frame as the valley bridge
+    // without standing between a northern camera and the beacon.
+    set(game, 37, PLATEAU_TOP + 1, 41, B.CRYSTAL, 1);
     game.recompute();
     game.tide.level = 6.4;
     game.tide.timer = 7.2;
@@ -55,8 +59,10 @@ export function stageShot(name, game) {
     game.counts.prism = 8;
     game.counts.crystal = 4;
     stand(game, 24.6, 16.6, Math.PI, -0.2);
-    game.fixedCamera = camera(game, [28.5, 19, 6], [23, 7, 26]);
-    game.toast = { text: `${game.relics.litCount} relics drink · the tide is at six`, time: 3.4 };
+    // High over the north rim, far enough south to hold the chasm's bridge, the
+    // shelf's relic, the ember grove and the light tower in one frame.
+    game.fixedCamera = camera(game, [26, 23, 8], [28, 12, 38], 68);
+    game.toast = { text: 'a light bridge holds · the shelf relic burns', time: 3.4 };
     return;
   }
 
@@ -82,22 +88,19 @@ export function stageShot(name, game) {
     return;
   }
 
-  if (name === 'swallow') {
-    game.state = 'play';
-    // Five relics are gone and the last dark one sits one wave above the water:
-    // the next step of the tide ends the run, which is the loss to show.
-    game.relics.state = ['dark', 'taken', 'taken', 'taken', 'taken', 'taken'];
-    game.tide.level = 7; // First Dawn stands on top 7 and is taken at water 8
-    game.tide.timer = 1.1;
-    game.tide.steps = 3;
-    game.stats.elapsed = 104;
-    game.stats.tideSteps = 3;
-    game.recompute();
-    game.relics.state = ['dark', 'taken', 'taken', 'taken', 'taken', 'taken'];
-    // Keep the walker behind the camera, so the relic and the waterline fill the frame.
-    stand(game, 16.5, 13.5, 0.4, -0.05);
-    game.fixedCamera = camera(game, [13, 10.8, 20.5], [9.5, 8.4, 23.3], 52);
-    game.toast = { text: `${RELIC_NAMES[0]} is one wave above the water`, time: 3.4 };
+  if (name === 'win') {
+    game.state = 'win';
+    // All six burn and the dusk phase has settled: the win card sits low so the
+    // shelf's lit relic, ember grove and beacon tower all stay in the frame above it.
+    game.relics.state = ['lit', 'lit', 'lit', 'lit', 'lit', 'lit'];
+    game.tide.level = 9;
+    game.tide.timer = 8;
+    game.tide.steps = 9;
+    game.stats.elapsed = 132;
+    game.stats.tideSteps = 9;
+    stand(game, 30, 38, Math.PI, -0.1);
+    game.fixedCamera = camera(game, [20, 26, 28], [30, 16, 43], 64);
+    game.toast = null;
     return;
   }
 
@@ -106,4 +109,4 @@ export function stageShot(name, game) {
   game.fixedCamera = { eye: [24, 19.5, 3], target: [24, 5, 27], fov: 62 };
 }
 
-export const SHOT_NAMES = ['start', 'play', 'crest', 'swallow'];
+export const SHOT_NAMES = ['start', 'play', 'crest', 'win'];

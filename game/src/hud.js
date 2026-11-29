@@ -367,15 +367,20 @@ export function drawWin(ctx, game) {
   const { width, height } = game.viewport;
   ctx.fillStyle = 'rgba(255, 196, 92, 0.18)';
   ctx.fillRect(0, 0, width, height);
-  panel(ctx, width / 2 - 330, height / 2 - 150, 660, 300, 20, 'rgba(34, 22, 16, 0.72)');
-  label(ctx, 'EVERY RELIC BURNS', width / 2, height / 2 - 62, 46, '#fff2c8', 'center', 800);
-  label(ctx, 'The six Sun Relics drink the light and the dark tide recoils down the gorge.',
-    width / 2, height / 2 - 22, 16, 'rgba(255, 240, 205, 0.9)', 'center', 500);
+
+  // The card is a low banner, not a centred box: the plateau's lit relic, ember
+  // grove and beacon tower stay in view above it while the run's numbers sit
+  // only where the hotbar and task panel used to be.
+  const bannerY = height - 222;
+  const bannerH = 210;
+  panel(ctx, 40, bannerY, width - 80, bannerH, 20, 'rgba(34, 22, 16, 0.84)');
+  label(ctx, 'EVERY RELIC BURNS', width / 2, bannerY + 52, 46, '#fff2c8', 'center', 800);
+  label(ctx, `The six Sun Relics drink the light as ${game.weather.name} crosses ${game.dusk ? DUSK_PHASE.name : 'the high sun'}.`,
+    width / 2, bannerY + 84, 16, 'rgba(255, 240, 205, 0.9)', 'center', 500);
+  for (let i = 0; i < 6; i++) relicDiamond(ctx, width / 2 - 75 + i * 30, bannerY + 110, 10, 'lit');
   label(ctx, `lit all six in ${game.stats.elapsed.toFixed(1)}s · tide rose ${game.stats.tideSteps} steps`,
-    width / 2, height / 2 + 22, 16, GOLD, 'center', 600);
-  label(ctx, 'the valley keeps its light', width / 2, height / 2 + 52, 14,
-    'rgba(255, 240, 205, 0.7)', 'center', 500);
-  label(ctx, 'PRESS R TO WALK IT AGAIN', width / 2, height / 2 + 108, 22, '#fff6dc', 'center', 700);
+    width / 2, bannerY + 146, 16, GOLD, 'center', 600);
+  label(ctx, 'PRESS R TO WALK IT AGAIN', width / 2, bannerY + 188, 22, '#fff6dc', 'center', 700);
 }
 
 export function drawLose(ctx, game) {

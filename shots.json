@@ -2,5 +2,5 @@
   { "name": "1-lightbridge.jpg", "query": "?shot=play" },
   { "name": "2-title.jpg", "query": "?shot=start" },
   { "name": "3-tide-crest.jpg", "query": "?shot=crest" },
-  { "name": "4-relic-swallow.jpg", "query": "?shot=swallow" }
+  { "name": "4-win.jpg", "query": "?shot=win" }
 ]
