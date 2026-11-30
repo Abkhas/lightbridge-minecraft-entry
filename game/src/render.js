@@ -350,14 +350,33 @@ export class Renderer {
       }
     }
 
-    // The tide: one dark swell across the gorge, with a brighter lip along each
-    // wall so the waterline reads from far away.
+    // The tide: not flat purple but a luminous dark, a depth you can see into.
+    // A lit rim runs where the water meets the chasm walls, and faint veins of
+    // light drift over the surface, so the waterline reads from across the map.
     const level = scene.tideLevel;
     const swell = Math.sin(time * 1.4) * 0.05;
-    mesh.box((3 + (W - 4)) / 2, level - 0.45 + swell, (CHASM_Z0 + CHASM_Z1 + 1) / 2,
-      W - 7, 0.9, CHASM_Z1 - CHASM_Z0 + 1.1, [0.3, 0.13, 0.47], 0, 1);
-    mesh.box((3 + (W - 4)) / 2, level + 0.06 + swell, (CHASM_Z0 + CHASM_Z1 + 1) / 2,
-      W - 7, 0.1, CHASM_Z1 - CHASM_Z0 + 1.15, [0.66, 0.4, 0.95], 0, 1.2);
+    const midX = (3 + (W - 4)) / 2;
+    const midZ = (CHASM_Z0 + CHASM_Z1 + 1) / 2;
+    const spanZ = CHASM_Z1 - CHASM_Z0 + 1.1;
+    // Deep body, then a slightly lighter surface skin: dark, but the water has depth.
+    mesh.box(midX, level - 0.5 + swell, midZ, W - 7, 1.0, spanZ, [0.055, 0.04, 0.11], 0, 1);
+    mesh.box(midX, level + 0.03 + swell, midZ, W - 7, 0.06, spanZ + 0.05, [0.14, 0.09, 0.26], 0, 1);
+    // The glowing edge where water meets land: north and south walls, then the
+    // short ends, each a cool bead of light sitting on the waterline.
+    const rim = 0.85 + 0.15 * Math.sin(time * 1.9);
+    mesh.box(midX, level + 0.07 + swell, CHASM_Z0 + 0.12, W - 7, 0.09, 0.22, [0.34, 0.78, 0.92], 0, rim);
+    mesh.box(midX, level + 0.07 + swell, CHASM_Z1 + 0.88, W - 7, 0.09, 0.22, [0.34, 0.78, 0.92], 0, rim);
+    mesh.box(3.12, level + 0.07 + swell, midZ, 0.22, 0.09, spanZ, [0.3, 0.68, 0.86], 0, rim);
+    mesh.box(W - 4.12, level + 0.07 + swell, midZ, 0.22, 0.09, spanZ, [0.3, 0.68, 0.86], 0, rim);
+    // Faint veins on the surface: slow, uneven threads of light, not a pattern.
+    for (let i = 0; i < 9; i++) {
+      const vx = 6 + hash(i * 2.7 + 1.3) * (W - 14);
+      const vz = CHASM_Z0 + 1.2 + hash(i * 4.1 + 0.9) * (CHASM_Z1 - CHASM_Z0 - 2.4);
+      const len = 5 + hash(i * 3.3 + 2.1) * 11;
+      const drift = Math.sin(time * 0.45 + i * 1.7) * 1.3;
+      mesh.box(vx + drift, level + 0.085 + swell, vz, len, 0.03, 0.06,
+        [0.42, 0.3, 0.78], 0, 0.85 + 0.12 * Math.sin(time * 0.8 + i));
+    }
 
     // The plateau's light tower: an ember flame over the crown, visible from the
     // far rim as the landmark you walk toward.
@@ -396,6 +415,23 @@ export class Renderer {
       mesh.box(x, y, z, 0.085, 0.085, 0.085, [1.0, 0.58, 0.26], i * 0.9, 1.35);
     }
 
+    // Tide Wisps: drifting ember motes that gather where the light is missing —
+    // around the lowest relic still dark, and over the stretch of gorge no light
+    // bridge crosses. They are pure atmosphere: no AI, no effect on the water.
+    for (const wisp of scene.wisps ?? []) {
+      for (let i = 0; i < wisp.count; i++) {
+        const phase = hash(i * 5.13 + wisp.seed * 1.7);
+        const angle = time * (0.22 + phase * 0.3) + phase * Math.PI * 2;
+        const radius = 0.45 + hash(i * 2.77 + wisp.seed * 0.31) * 1.05;
+        const x = wisp.x + Math.cos(angle) * radius;
+        const z = wisp.z + Math.sin(angle) * radius;
+        const y = wisp.y + Math.sin(time * 0.9 + phase * 6.28) * 0.5 + (phase - 0.5) * 0.9;
+        mesh.fog = plateauMix(z);
+        mesh.box(x, y, z, 0.075, 0.075, 0.075, [1.0, 0.62, 0.32], i * 0.9, 1.5);
+        if (phase > 0.72) mesh.box(x, y, z, 0.16, 0.16, 0.16, [1.0, 0.5, 0.24], 0, 0.75);
+      }
+    }
+
     // Sun Shards: a bright shard bobbing where the valley hides it, waiting to
     // be walked into. Collected ones stop drawing.
     for (const shard of scene.shards ?? []) {
@@ -427,6 +463,16 @@ export class Renderer {
       // Ember Rain also falls as fast, long streaks the motes alone cannot read
       // as, so the phase is felt as well as named.
       if (weather.emberRain) {
+        // One Sun Moth rides the ember rain: a slow, wing-lit drifter with its
+        // own fixed path across the sky. No AI, no effect on the run.
+        const mx = 6 + wrap(time * 0.8 + 12, W - 14);
+        const mz = 24 + Math.sin(time * 0.22) * 6.5;
+        const my = 17.5 + Math.sin(time * 0.55) * 1.1;
+        const flap = 0.3 + 0.7 * Math.abs(Math.sin(time * 4.4));
+        mesh.fog = plateauMix(mz);
+        mesh.box(mx - 0.26, my, mz, 0.54 * flap, 0.05, 0.34, [1.0, 0.9, 0.62], 0.55, 1.8);
+        mesh.box(mx + 0.26, my, mz, 0.54 * flap, 0.05, 0.34, [1.0, 0.9, 0.62], -0.55, 1.8);
+        mesh.box(mx, my, mz, 0.11, 0.11, 0.3, [1.0, 0.98, 0.86], 0, 2.0);
         for (let i = 0; i < 110; i++) {
           const rx = hash(i * 3.17 + 0.8);
           const rz = hash(i * 5.31 + 2.4);

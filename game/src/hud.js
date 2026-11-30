@@ -31,6 +31,16 @@ export function boonCardRects(width, height) {
   return [0, 1, 2].map((i) => ({ x: left + i * (cardW + gap), y, w: cardW, h: cardH }));
 }
 
+/** Where the Shrine's two cards sit, shared by the drawing and the click handler. */
+export function shrineCardRects(width, height) {
+  const cardW = 300;
+  const cardH = 208;
+  const gap = 36;
+  const left = width / 2 - (cardW * 2 + gap) / 2;
+  const y = height / 2 - 52;
+  return [0, 1].map((i) => ({ x: left + i * (cardW + gap), y, w: cardW, h: cardH }));
+}
+
 export const HOTBAR = [
   { id: 'crystal', name: 'Sun Crystal', key: '1' },
   { id: 'mirror', name: 'Mirror', key: '2' },
@@ -268,26 +278,57 @@ function drawHotbar(ctx, game, cx, y) {
   });
 }
 
+/** One big line across the top of the cover frame, fitting whatever width it gets. */
+function drawCoverCaption(ctx, game) {
+  const { width } = game.viewport;
+  const fade = ctx.createLinearGradient(0, 0, 0, 108);
+  fade.addColorStop(0, 'rgba(18, 11, 28, 0.88)');
+  fade.addColorStop(0.72, 'rgba(18, 11, 28, 0.5)');
+  fade.addColorStop(1, 'rgba(18, 11, 28, 0)');
+  ctx.fillStyle = fade;
+  ctx.fillRect(0, 0, width, 108);
+
+  const line = 'Route the sun, walk the light bridge, six relics before the dark tide';
+  let size = 36;
+  ctx.font = `800 ${size}px Georgia, "Times New Roman", serif`;
+  while (size > 20 && ctx.measureText(line).width > width - 96) {
+    size -= 1;
+    ctx.font = `800 ${size}px Georgia, "Times New Roman", serif`;
+  }
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = 'rgba(26, 15, 20, 0.5)';
+  ctx.fillText(line, width / 2 + 2, 66);
+  ctx.fillStyle = '#fff3cd';
+  ctx.fillText(line, width / 2, 64);
+  ctx.fillStyle = 'rgba(255, 212, 119, 0.75)';
+  ctx.fillRect(width / 2 - 90, 78, 180, 2);
+}
+
 export function drawHUD(ctx, game) {
   const { width } = game.viewport;
+  // The cover frame trades a little HUD for a single line that says the game in
+  // one breath: its top row shifts down under the caption band.
+  const cover = game.cover === true;
+  const top = cover ? 84 : 0;
   // Relics, top left.
-  panel(ctx, 24, 20, 320, 84, 14);
-  label(ctx, 'SUN RELICS', 42, 46, 13, 'rgba(255, 233, 190, 0.8)', 'left', 700);
-  label(ctx, `${game.relics.litCount}/6 LIT`, 42, 78, 26, GOLD, 'left', 700);
+  panel(ctx, 24, 20 + top, 320, 84, 14);
+  label(ctx, 'SUN RELICS', 42, 46 + top, 13, 'rgba(255, 233, 190, 0.8)', 'left', 700);
+  label(ctx, `${game.relics.litCount}/6 LIT`, 42, 78 + top, 26, GOLD, 'left', 700);
   for (let i = 0; i < 6; i++) {
-    relicDiamond(ctx, 190 + i * 24, 64, 10, game.relics.state[i]);
+    relicDiamond(ctx, 190 + i * 24, 64 + top, 10, game.relics.state[i]);
   }
 
   // The day, the clock and the score: the run is a sequence of days now.
-  panel(ctx, 24, 112, 320, 68, 12);
-  label(ctx, `DAY ${game.day}/${game.days}`, 42, 138, 18, GOLD, 'left', 700);
-  label(ctx, formatTime(game.stats.elapsed), 150, 138, 15, 'rgba(255, 238, 205, 0.85)', 'left', 600);
-  label(ctx, `SCORE ${game.score.toLocaleString()}`, 326, 138, 14, GOLD_SOFT, 'right', 700);
-  label(ctx, `SUN SHARDS ${game.shardCount}/8`, 42, 164, 13, CYAN, 'left', 600);
+  panel(ctx, 24, 112 + top, 320, 68, 12);
+  label(ctx, `DAY ${game.day}/${game.days}`, 42, 138 + top, 18, GOLD, 'left', 700);
+  label(ctx, formatTime(game.stats.elapsed), 150, 138 + top, 15, 'rgba(255, 238, 205, 0.85)', 'left', 600);
+  label(ctx, `SCORE ${game.score.toLocaleString()}`, 326, 138 + top, 14, GOLD_SOFT, 'right', 700);
+  label(ctx, `SUN SHARDS ${game.shardCount}/8`, 42, 164 + top, 13, CYAN, 'left', 600);
   for (let i = 0; i < 8; i++) {
     const shard = game.shards[i];
     ctx.beginPath();
-    ctx.arc(238 + i * 11, 160, 3.4, 0, Math.PI * 2);
+    ctx.arc(238 + i * 11, 160 + top, 3.4, 0, Math.PI * 2);
     ctx.fillStyle = shard && shard.collected ? GOLD : 'rgba(157, 243, 234, 0.24)';
     ctx.fill();
   }
@@ -295,35 +336,44 @@ export function drawHUD(ctx, game) {
   // The tide, top centre.
   const tideWidth = 300;
   const tideX = width / 2 - tideWidth / 2;
-  panel(ctx, tideX - 16, 20, tideWidth + 32, 86, 14);
+  panel(ctx, tideX - 16, 20 + top, tideWidth + 32, 86, 14);
   const interval = game.tide.interval ?? TIDE_INTERVAL;
   const fraction = Math.min(1, game.tide.countdown / interval);
-  label(ctx, 'DARK TIDE', tideX, 43, 12, 'rgba(202, 170, 236, 0.9)', 'left', 700);
-  label(ctx, `${game.tide.countdown.toFixed(1)}s`, tideX + tideWidth, 43, 15, '#dcc0ff', 'right', 700);
+  label(ctx, 'DARK TIDE', tideX, 43 + top, 12, 'rgba(202, 170, 236, 0.9)', 'left', 700);
+  label(ctx, `${game.tide.countdown.toFixed(1)}s`, tideX + tideWidth, 43 + top, 15, '#dcc0ff', 'right', 700);
   ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
-  ctx.fillRect(tideX, 52, tideWidth, 12);
+  ctx.fillRect(tideX, 52 + top, tideWidth, 12);
   const barColor = fraction < 0.3 ? '#c07bff' : '#8fd2d8';
   ctx.fillStyle = barColor;
-  ctx.fillRect(tideX, 52, tideWidth * fraction, 12);
+  ctx.fillRect(tideX, 52 + top, tideWidth * fraction, 12);
   ctx.strokeStyle = 'rgba(220, 200, 255, 0.35)';
   ctx.lineWidth = 1;
-  ctx.strokeRect(tideX + 0.5, 52.5, tideWidth - 1, 11);
-  label(ctx, `WATER AT ${game.tide.level} · ${game.relics.takenCount} TAKEN · EVERY ${interval.toFixed(0)}s`, tideX, 78, 11,
+  ctx.strokeRect(tideX + 0.5, 52.5 + top, tideWidth - 1, 11);
+  label(ctx, `WATER AT ${game.tide.level} · ${game.relics.takenCount} TAKEN · EVERY ${interval.toFixed(0)}s`, tideX, 78 + top, 11,
     'rgba(210, 186, 240, 0.75)', 'left', 600);
   // The sky names its weather and its phase so both are part of the run.
-  label(ctx, `${game.weather.name} · ${game.dusk ? DUSK_PHASE.name : 'High Sun'}`, tideX, 96, 11,
+  label(ctx, `${game.weather.name} · ${game.dusk ? DUSK_PHASE.name : 'High Sun'}`, tideX, 96 + top, 11,
     game.dusk ? '#ffb27a' : 'rgba(210, 186, 240, 0.75)', 'left', 600);
 
-  // Minimap, top right.
-  drawMinimap(ctx, game, width - 24 - 176, 26, 176);
+  // Minimap, top right; the cover leaves it out to give the scene air.
+  if (!cover) {
+    drawMinimap(ctx, game, width - 24 - 176, 26, 176);
 
-  // Placed counts under the minimap.
-  panel(ctx, width - 24 - 176 - 8, 226, 192, 40, 10);
-  label(ctx, `MIRRORS ${game.counts.mirrorPlaced}`, width - 24 - 168, 251, 13, '#dfeaf2', 'left', 700);
-  label(ctx, `PRISMS ${game.counts.prismPlaced}`, width - 24 - 8, 251, 13, CYAN, 'right', 700);
+    // Placed counts under the minimap.
+    panel(ctx, width - 24 - 176 - 8, 226, 192, 40, 10);
+    label(ctx, `MIRRORS ${game.counts.mirrorPlaced}`, width - 24 - 168, 251, 13, '#dfeaf2', 'left', 700);
+    label(ctx, `PRISMS ${game.counts.prismPlaced}`, width - 24 - 8, 251, 13, CYAN, 'right', 700);
+  } else {
+    // The cover keeps only the placed mirror/prism tally, in the freed corner.
+    panel(ctx, width - 24 - 192, 20 + top, 192, 40, 10);
+    label(ctx, `MIRRORS ${game.counts.mirrorPlaced}`, width - 24 - 184, 45 + top, 13, '#dfeaf2', 'left', 700);
+    label(ctx, `PRISMS ${game.counts.prismPlaced}`, width - 24 - 8, 45 + top, 13, CYAN, 'right', 700);
+  }
 
   // Objective and hotbar sit under the win banner, so the card owns that band.
-  if (game.state !== 'win') {
+  if (cover) {
+    drawHotbar(ctx, game, width / 2, game.viewport.height - 86);
+  } else if (game.state !== 'win') {
     panel(ctx, 24, game.viewport.height - 132, 392, 108, 14);
     label(ctx, game.objective.title, 42, game.viewport.height - 104, 13, GOLD, 'left', 700);
     game.objective.lines.forEach((line, i) => {
@@ -365,6 +415,8 @@ export function drawHUD(ctx, game) {
     label(ctx, 'click the valley to take the mouse back', width / 2, game.viewport.height / 2 + 30, 15,
       'rgba(255, 240, 210, 0.8)', 'center', 500);
   }
+
+  if (cover) drawCoverCaption(ctx, game);
 }
 
 export function drawTitle(ctx, game, time) {
@@ -457,6 +509,35 @@ export function drawBoons(ctx, game) {
   label(ctx, 'click a card · or press 1-3', width / 2, height / 2 + 200, 14, 'rgba(255, 240, 210, 0.7)', 'center', 500);
 }
 
+/** The third relic wakes a Shrine: two gifts, one taken for the rest of the run. */
+export function drawShrine(ctx, game, time) {
+  const { width, height } = game.viewport;
+  ctx.fillStyle = 'rgba(22, 13, 34, 0.58)';
+  ctx.fillRect(0, 0, width, height);
+  const glow = 0.72 + 0.28 * Math.sin(time * 1.4);
+  const halo = ctx.createRadialGradient(width / 2, height / 2 - 10, 20, width / 2, height / 2 - 10, 420);
+  halo.addColorStop(0, `rgba(255, 205, 120, ${0.2 * glow})`);
+  halo.addColorStop(1, 'rgba(255, 170, 80, 0)');
+  ctx.fillStyle = halo;
+  ctx.fillRect(0, 0, width, height);
+  label(ctx, 'THE SHRINE OFFERS TWO', width / 2, height / 2 - 120, 32, '#fff2c8', 'center', 800);
+  label(ctx, 'A gift taken here holds for the rest of the run.', width / 2, height / 2 - 86, 15,
+    'rgba(255, 240, 205, 0.82)', 'center', 500);
+  const cards = shrineCardRects(width, height);
+  const choices = game.shrineChoices ?? [];
+  choices.forEach((boon, i) => {
+    const rect = cards[i];
+    panel(ctx, rect.x, rect.y, rect.w, rect.h, 16, 'rgba(40, 25, 42, 0.9)');
+    ctx.strokeStyle = 'rgba(255, 210, 130, 0.5)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(rect.x + 1, rect.y + 1, rect.w - 2, rect.h - 2);
+    label(ctx, boon.name, rect.x + rect.w / 2, rect.y + 62, 26, GOLD, 'center', 800);
+    wrapLabel(ctx, boon.note, rect.x + rect.w / 2, rect.y + 110, 14, 'rgba(255, 240, 212, 0.85)', rect.w - 44, 21);
+    label(ctx, `KEY ${i + 1}`, rect.x + rect.w / 2, rect.y + rect.h - 22, 13, 'rgba(255, 233, 190, 0.7)', 'center', 700);
+  });
+  label(ctx, 'click a card · or press 1-2', width / 2, height / 2 + 200, 14, 'rgba(255, 240, 210, 0.7)', 'center', 500);
+}
+
 export function drawWin(ctx, game) {
   const { width, height } = game.viewport;
   ctx.fillStyle = 'rgba(255, 196, 92, 0.18)';
@@ -465,8 +546,8 @@ export function drawWin(ctx, game) {
   // The card is a low banner, not a centred box: the plateau's lit relic, ember
   // grove and beacon tower stay in view above it while the run's numbers sit
   // only where the hotbar and task panel used to be.
-  const bannerY = height - 274;
-  const bannerH = 262;
+  const bannerY = height - 298;
+  const bannerH = 286;
   panel(ctx, 40, bannerY, width - 80, bannerH, 20, 'rgba(34, 22, 16, 0.84)');
   label(ctx, 'EVERY RELIC BURNS', width / 2, bannerY + 52, 46, '#fff2c8', 'center', 800);
   label(ctx, `Three days, six relics a day, as ${game.weather.name} crosses ${game.dusk ? DUSK_PHASE.name : 'the high sun'}.`,
@@ -476,11 +557,14 @@ export function drawWin(ctx, game) {
     width / 2, bannerY + 146, 16, GOLD, 'center', 600);
   label(ctx, `SUN SHARDS ${game.shardCount}/8 · bonus +${(game.shardCount * 200).toLocaleString()} · SCORE ${game.score.toLocaleString()}`,
     width / 2, bannerY + 172, 15, CYAN, 'center', 600);
+  // The run's grade sits under its numbers; the shardkeeper line keeps its own place.
+  const grade = game.grade ?? { label: 'STEADY', note: '' };
+  label(ctx, `GRADE ${grade.label} — ${grade.note}`, width / 2, bannerY + 200, 16, GOLD_SOFT, 'center', 700);
   if (game.shardCount === 8) {
     label(ctx, 'SHARDKEEPER — every sun shard found, none left in the dark',
-      width / 2, bannerY + 200, 15, GOLD_SOFT, 'center', 700);
+      width / 2, bannerY + 226, 15, GOLD_SOFT, 'center', 700);
   }
-  label(ctx, 'PRESS R TO WALK IT AGAIN', width / 2, bannerY + 238, 22, '#fff6dc', 'center', 700);
+  label(ctx, 'PRESS R TO WALK IT AGAIN', width / 2, bannerY + 260, 22, '#fff6dc', 'center', 700);
 }
 
 export function drawLose(ctx, game) {
@@ -497,7 +581,10 @@ export function drawLose(ctx, game) {
   ctx.fillRect(width / 2 - 270, height / 2 + 4, 540, 2);
   label(ctx, `SCORE ${game.score.toLocaleString()}`, width / 2, height / 2 + 50, 30, '#fff2c8', 'center', 800);
   label(ctx, `BEST RUN ${game.best.toLocaleString()}`, width / 2, height / 2 + 80, 16, '#bfa0e0', 'center', 600);
-  label(ctx, 'PRESS R TO TRY THE LIGHT AGAIN', width / 2, height / 2 + 130, 21, '#ffe9b0', 'center', 700);
+  // One cause line: name the relic the water reached, so the loss reads as a mistake.
+  label(ctx, game.cause ?? 'CAUSE — the tide rose faster than a beam could be aimed.',
+    width / 2, height / 2 + 112, 13, '#e8d3b4', 'center', 500);
+  label(ctx, 'PRESS R TO TRY THE LIGHT AGAIN', width / 2, height / 2 + 146, 21, '#ffe9b0', 'center', 700);
 }
 
 export function drawRelicNames() {

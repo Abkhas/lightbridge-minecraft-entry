@@ -4,7 +4,7 @@
 // at its crest under Ember Rain, and the win card with all eight shards. Nothing
 // here runs during normal play.
 
-import { B, PLATEAU_TOP } from './world.js';
+import { B } from './world.js';
 
 function set(game, x, y, z, id, facing = 0) {
   game.world.set(x, y, z, id, facing);
@@ -39,31 +39,35 @@ function stand(game, x, z, yaw, pitch, y = null) {
 export function stageShot(name, game) {
   if (name === 'play') {
     game.state = 'play';
-    // Three rim crystals already aimed down the gorge light three relics; the
-    // ruins' crystal-and-prism pair throws the walkable bridge in the middle.
+    // Three rim crystals already aimed down the gorge light three relics, out of
+    // frame behind the camera so the cover stays uncluttered.
     crystalAt(game, 9);
     crystalAt(game, 15, 16);
     crystalAt(game, 33, 16);
-    set(game, 18, 10, 16, B.CRYSTAL, 4);
-    set(game, 18, 10, 17, B.PRISM, 0);
-    set(game, 18, 10, 32, B.PRISM, 0);
-    // A crystal east of the dais throws its beam west across the sixth relic, so
-    // the shelf's own relic burns.
-    set(game, 37, PLATEAU_TOP + 1, 41, B.CRYSTAL, 1);
+    // The cover's own light: a crystal north of the shelf throws its beam south
+    // into a placed mirror, which turns it east along the shelf lip into a pair
+    // of prisms. The stretch between the prisms hardens into a walkable light
+    // bridge with the walker on it, heading for the dais.
+    set(game, 24, 19, 33, B.CRYSTAL, 4);
+    set(game, 24, 19, 39, B.MIRROR, 0);
+    set(game, 27, 19, 39, B.PRISM, 0);
+    set(game, 33, 19, 39, B.PRISM, 0);
     game.recompute();
+    // A fourth relic on the far dais keeps the shelf part of the story in frame.
+    game.relics.state[5] = 'lit';
     game.tide.level = 6.4;
     game.tide.timer = 7.2;
     game.tide.steps = 2;
     game.counts.mirror = 9;
     game.counts.prism = 8;
     game.counts.crystal = 4;
-    // The cover is the second biome itself: the walker stands on the shelf while
-    // the frame holds the lantern line, the glowing grove, the beacon tower and
-    // one uncollected sun shard hanging over the grove's east edge.
     game.stats.elapsed = 26;
-    stand(game, 19, 39, 4.0, -0.05);
-    game.fixedCamera = camera(game, [10, 21, 33.5], [26, 19, 47], 70);
-    game.toast = { text: 'the ember shelf · the grove keeps its own light', time: 3.4 };
+    // The cover frame drops the Task box and the minimap and carries one line
+    // across the top; the walker stands on the lit bridge looking up the shelf.
+    game.cover = true;
+    game.toast = null;
+    stand(game, 30.5, 39.5, -Math.PI / 2, -0.02, 20.02);
+    game.fixedCamera = camera(game, [17, 22, 31], [29, 18.5, 40], 66);
     return;
   }
 

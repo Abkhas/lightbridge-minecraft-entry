@@ -3,7 +3,7 @@
 // link prisms into walkable light bridges, and race the dark tide to the six
 // Sun Relics. This file owns the state, the loop and the clicks that change it.
 
-import { World, B, BLOCK_DEFS, DIRS, PILLARS, PLATEAU_Z0, W, H, D, SPAWN } from './world.js';
+import { World, B, BLOCK_DEFS, DIRS, PILLARS, PLATEAU_Z0, CHASM_Z0, CHASM_Z1, W, H, D, SPAWN } from './world.js';
 import { Renderer } from './render.js';
 import { Player, clampPitch } from './player.js';
 import { Relics, RELIC_NAMES } from './relics.js';
@@ -11,7 +11,7 @@ import { Tide, DAY_TIDE_INTERVALS } from './tide.js';
 import { traceLight } from './beams.js';
 import { Input } from './input.js';
 import { Audio } from './audio.js';
-import { HOTBAR, boonCardRects, drawHUD, drawTitle, drawWin, drawLose, drawDayBreak, drawBoons } from './hud.js';
+import { HOTBAR, boonCardRects, shrineCardRects, drawHUD, drawTitle, drawWin, drawLose, drawDayBreak, drawBoons, drawShrine } from './hud.js';
 import { stageShot } from './shots.js';
 import { weatherAt, duskPhaseAt, DUSK_PHASE } from './weather.js';
 
@@ -146,6 +146,11 @@ class Game {
       y: Math.max(4, this.world.heightAt(Math.floor(spot.x), Math.floor(spot.z))) + spot.lift,
       collected: false,
     }));
+    // The third relic wakes a Shrine once per run; a staged frame never opens it.
+    this.shrineUsed = false;
+    this.shrineChoices = [];
+    this.lastTaken = null;
+    this.cover = false;
     document.body.classList.remove('wane');
     this.recompute();
   }
@@ -289,6 +294,7 @@ class Game {
     if (code.startsWith('Digit')) {
       const index = Number(code.slice(5)) - 1;
       if (this.state === 'boon') this.chooseBoon(index);
+      else if (this.state === 'shrine') this.chooseShrine(index);
       else if (index >= 0 && index < HOTBAR.length) this.selected = index;
       return;
     }
@@ -322,6 +328,11 @@ class Game {
     if (this.state === 'boon') {
       const index = this.boonAt(this.input.pointer?.x ?? -1, this.input.pointer?.y ?? -1);
       if (index >= 0) this.chooseBoon(index);
+      return;
+    }
+    if (this.state === 'shrine') {
+      const index = this.shrineAt(this.input.pointer?.x ?? -1, this.input.pointer?.y ?? -1);
+      if (index >= 0) this.chooseShrine(index);
       return;
     }
     if (this.state === 'win' || this.state === 'lose') {
@@ -429,7 +440,40 @@ class Game {
       this.say(`${RELIC_NAMES[index]} drinks the light`);
       this.audio.relic();
     }
+    // The third relic wakes a roadside Shrine: two gifts from the same boon
+    // vocabulary, one taken on the spot and kept for the rest of the run.
+    if (!this.staged && !this.shrineUsed && this.state === 'play' && this.relics.litCount >= 3) {
+      const pool = BOONS.filter((boon) => !this.boons[boon.id]);
+      const start = this.day % Math.max(1, pool.length);
+      this.shrineChoices = [pool[start], pool[(start + 1) % pool.length]].filter(Boolean);
+      if (this.shrineChoices.length === 2) this.state = 'shrine';
+    }
     this.checkEnd();
+  }
+
+  /** Take one of the Shrine's two gifts; it holds for the rest of the run. */
+  chooseShrine(index) {
+    const boon = this.shrineChoices[index];
+    if (!boon) return;
+    this.shrineUsed = true;
+    this.boons[boon.id] = true;
+    if (boon.id === 'pockets') {
+      this.counts.crystal += 8;
+      this.counts.mirror += 8;
+    }
+    if (boon.id === 'longlight') this.tide.setInterval(this.dayInterval());
+    this.say(`${boon.name} taken at the shrine`);
+    this.state = 'play';
+  }
+
+  /** Which Shrine card, if any, sits under a screen point. */
+  shrineAt(x, y) {
+    const rects = shrineCardRects(this.viewport.width, this.viewport.height);
+    for (let i = 0; i < rects.length; i++) {
+      const rect = rects[i];
+      if (x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h) return i;
+    }
+    return -1;
   }
 
   checkEnd() {
@@ -545,7 +589,10 @@ class Game {
       this.stats.tideSteps = this.tide.steps;
       this.audio.tide();
     }
-    if (tide.taken >= 0) this.say(`the tide swallows ${RELIC_NAMES[tide.taken]}`);
+    if (tide.taken >= 0) {
+      this.lastTaken = { index: tide.taken, day: this.day, level: this.tide.level };
+      this.say(`the tide takes ${RELIC_NAMES[tide.taken]} — no beam reached it`);
+    }
     this.checkEnd();
 
     const hit = this.aim();
@@ -560,6 +607,45 @@ class Game {
     } else {
       this.aimHint = null;
     }
+  }
+
+  /** One cause line for the loss card: what the water reached before the light did. */
+  causeLine() {
+    if (this.lastTaken) {
+      return `CAUSE — the tide reached ${RELIC_NAMES[this.lastTaken.index]} at water ${this.lastTaken.level} on day ${this.lastTaken.day}, and no beam came back.`;
+    }
+    return 'CAUSE — the tide rose faster than a beam could be aimed.';
+  }
+
+  /** One grade line for the win card, earned from the shards the run carried out. */
+  get grade() {
+    if (this.shardCount === 8) return { label: 'RADIANT', note: 'every sun shard carried out of the dark' };
+    if (this.shardCount >= 4) return { label: 'GOLDEN', note: `${this.shardCount} of 8 sun shards carried out` };
+    return { label: 'STEADY', note: 'all six relics woke before the water' };
+  }
+
+  /** Ember wisps pool at the lowest dark relic and over unbridged gorge. */
+  wisps() {
+    const anchors = [];
+    const lowest = this.relics.lowestDark();
+    if (lowest >= 0) {
+      const pillar = PILLARS[lowest];
+      anchors.push({ x: pillar.x + 0.5, y: pillar.top + 1.7, z: pillar.z + 0.5, count: 26, seed: lowest + 1 });
+    }
+    let placed = 0;
+    for (let i = 0; i < 6 && placed < 4; i++) {
+      const x = 6 + i * 7;
+      let bridged = false;
+      for (let z = CHASM_Z0; z <= CHASM_Z1 && !bridged; z++) {
+        for (let y = 0; y < H; y++) {
+          if (this.bridges.has((y * D + z) * W + x)) { bridged = true; break; }
+        }
+      }
+      if (bridged) continue;
+      anchors.push({ x: x + 0.5, y: this.tide.level + 1.3, z: (CHASM_Z0 + CHASM_Z1) / 2, count: 14, seed: 40 + i });
+      placed += 1;
+    }
+    return anchors;
   }
 
   objective() {
@@ -598,6 +684,7 @@ class Game {
       weather: this.weather,
       dusk: this.dusk,
       shards: this.shards,
+      wisps: this.state === 'win' || this.state === 'lose' ? [] : this.wisps(),
     };
     this.renderer.render(scene);
 
@@ -628,6 +715,10 @@ class Game {
       shardCount: this.shardCount,
       boons: this.boons,
       boonChoices: BOONS,
+      shrineChoices: this.shrineChoices,
+      cover: this.cover,
+      cause: this.causeLine(),
+      grade: this.grade,
     };
     this.hud.clearRect(0, 0, this.viewport.width, this.viewport.height);
     if (this.state === 'title') drawTitle(this.hud, view, this.time);
@@ -643,6 +734,9 @@ class Game {
     } else if (this.state === 'boon') {
       drawHUD(this.hud, view);
       drawBoons(this.hud, view);
+    } else if (this.state === 'shrine') {
+      drawHUD(this.hud, view);
+      drawShrine(this.hud, view, this.time);
     } else {
       drawHUD(this.hud, view);
     }
