@@ -339,12 +339,12 @@ export function drawHUD(ctx, game) {
     ctx.fill();
   }
 
-  // The tide, top centre; when the water has taken unlit blocks, the panel
-  // grows two lines: the count and the one-line cause.
+  // The tide, top centre; when the light holds a bridge, the panel grows two
+  // lines: the count of held bridge cells and the one-line cause.
   const tideWidth = 300;
   const tideX = width / 2 - tideWidth / 2;
-  const unlitLost = game.stats.lost ?? 0;
-  panel(ctx, tideX - 16, 20 + top, tideWidth + 32, unlitLost > 0 ? 122 : 86, 14);
+  const lightHeld = game.bridges.size;
+  panel(ctx, tideX - 16, 20 + top, tideWidth + 32, lightHeld > 0 ? 122 : 86, 14);
   const interval = game.tide.interval ?? TIDE_INTERVAL;
   const fraction = Math.min(1, game.tide.countdown / interval);
   label(ctx, 'DARK TIDE', tideX, 43 + top, 12, 'rgba(202, 170, 236, 0.9)', 'left', 700);
@@ -362,9 +362,9 @@ export function drawHUD(ctx, game) {
   // The sky names its weather and its phase so both are part of the run.
   label(ctx, `${game.weather.name} · ${game.dusk ? DUSK_PHASE.name : 'High Sun'}`, tideX, 96 + top, 11,
     game.dusk ? '#ffb27a' : 'rgba(210, 186, 240, 0.75)', 'left', 600);
-  if (unlitLost > 0) {
-    label(ctx, `UNLIT LOST ${unlitLost}`, tideX, 114 + top, 16, '#ff9d6b', 'left', 800);
-    label(ctx, 'the tide takes what the light leaves', tideX, 130 + top, 11, 'rgba(240, 200, 170, 0.8)', 'left', 500);
+  if (lightHeld > 0) {
+    label(ctx, `LIGHT HELD ${lightHeld}`, tideX, 114 + top, 16, GOLD, 'left', 800);
+    label(ctx, 'the bridge holds where the light reaches', tideX, 130 + top, 11, 'rgba(240, 200, 170, 0.8)', 'left', 500);
   }
 
   // Minimap, top right; the cover leaves it out to give the scene air.

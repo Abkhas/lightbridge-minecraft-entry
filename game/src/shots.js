@@ -52,6 +52,12 @@ export function stageShot(name, game) {
     set(game, 10, 10, 17, B.CRYSTAL, 4);
     set(game, 10, 10, 18, B.PRISM, 0);
     set(game, 10, 10, 31, B.PRISM, 0);
+    // The world's ruins bridge would double the held count; aim its crystal
+    // north so only this span reads on the instrument.
+    game.world.set(24, 10, 17, B.CRYSTAL, 5);
+    // Two mirrors on the chasm floor, flanking the span and off every beam.
+    set(game, 7, game.world.heightAt(7, 20) + 1, 20, B.MIRROR, 4);
+    set(game, 13, game.world.heightAt(13, 28) + 1, 28, B.MIRROR, 4);
     // The dark side of the rule, at the walker's own feet: the nine unlit blocks
     // of the stone floor under the bridge go at once — every one bursting into
     // ember, sliding into the gorge and leaving a scorch, the fall staggered
@@ -64,15 +70,23 @@ export function stageShot(name, game) {
       game.sinkingBlocks.push({ x, y: 9, z: 24, age: 0.1 + (x - 6) * 0.09 });
     }
     game.recompute();
-    // A fourth relic on the far dais keeps the shelf part of the story in frame.
+    // Two relics still dark become the fifth and sixth of a strong run; if a
+    // turned crystal left a different one dark, light that one instead.
+    game.relics.state[4] = 'lit';
     game.relics.state[5] = 'lit';
+    for (let i = 0; i < game.relics.state.length && game.relics.litCount < 5; i++) {
+      if (game.relics.state[i] === 'dark') game.relics.state[i] = 'lit';
+    }
+    // Two shards carried out: 2 of 8, four hundred points on the score.
+    game.shards[0].collected = true;
+    game.shards[1].collected = true;
+    game.stats.mined = 20;
     game.tide.timer = 7.2;
     game.tide.steps = 2;
     game.counts.mirror = 9;
     game.counts.prism = 8;
     game.counts.crystal = 4;
     game.stats.elapsed = 26;
-    game.stats.mined = 12;
     game.stats.placed = 17;
     game.stats.lost = 9;
     // The cover frame drops the Task box and the minimap and carries one line
@@ -96,6 +110,8 @@ export function stageShot(name, game) {
     set(game, 24, 19, 17, B.CRYSTAL, 4);
     set(game, 24, 19, 20, B.PRISM, 0);
     set(game, 24, 19, 29, B.PRISM, 0);
+    // Turn the ruins crystal north so its own span does not double the held count.
+    game.world.set(24, 10, 17, B.CRYSTAL, 5);
     // Under the walker's own feet the unlit blocks go: the ten stacked directly
     // beneath the lit deck burst into ember, slide out from under the bridge and
     // leave a scorch, the fall staggered along the span so the collapse runs out
@@ -117,6 +133,9 @@ export function stageShot(name, game) {
     // Ember Rain (weather index 3): the crest is staged under falling embers.
     game.stats.elapsed = 138;
     game.stats.tideSteps = 12;
+    // Two shards carried out: 2 of 8, four hundred points on the score.
+    game.shards[0].collected = true;
+    game.shards[1].collected = true;
     game.stats.mined = 18;
     game.stats.placed = 22;
     game.stats.lost = 10;
