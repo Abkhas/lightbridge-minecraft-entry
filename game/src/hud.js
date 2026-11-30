@@ -423,7 +423,7 @@ export function drawHUD(ctx, game) {
   // The staged crest carries the rule itself, where the crumble is in frame.
   if (game.ruleBanner) {
     panel(ctx, width / 2 - 268, 128, 536, 44, 12, 'rgba(32, 20, 44, 0.82)');
-    label(ctx, 'LIGHT HOLDS · the tide takes what the light leaves', width / 2, 156, 17, GOLD_SOFT, 'center', 700);
+    label(ctx, 'the tide takes what the light leaves', width / 2, 156, 17, GOLD_SOFT, 'center', 700);
   }
 
   if (game.paused) {

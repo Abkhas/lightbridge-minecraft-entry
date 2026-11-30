@@ -73,6 +73,8 @@ class Game {
     this.placements = [];
     this.placedBlocks = new Set(); // cells the walker built; the tide judges these
     this.crumblePuffs = []; // short ember bursts where the light let go
+    this.sinkingBlocks = []; // unlit blocks the tide took, falling for a breath before they go
+    this.scorchMarks = []; // glowing scars at the waterline where a block crumbled
     this.toast = null;
     this.aimHint = null;
     this.stats = { elapsed: 0, tideSteps: 0, mined: 0, placed: 0, lost: 0 };
@@ -140,6 +142,8 @@ class Game {
     this.stats = { elapsed: 0, tideSteps: 0, mined: 0, placed: 0, lost: 0 };
     this.placedBlocks = new Set();
     this.crumblePuffs = [];
+    this.sinkingBlocks = [];
+    this.scorchMarks = [];
     this.toast = null;
     this.weather = weatherAt(0);
     this.dusk = false;
@@ -455,7 +459,12 @@ class Game {
       if (lost >= 4) break;
       this.world.set(x, y, z, B.AIR);
       this.placedBlocks.delete(idx(x, y, z));
-      this.crumblePuffs.push({ x: x + 0.5, y: y + 0.7, z: z + 0.5, count: 16, seed: x * 3 + z * 7, born: this.time });
+      // The crumble is seen, not just reported: the block bursts into the
+      // existing ember wisps, hangs a breath while it sinks, and leaves a
+      // glowing scorch on the waterline stone before the light lets it go.
+      this.crumblePuffs.push({ x: x + 0.5, y: y + 0.7, z: z + 0.5, count: 26, seed: x * 3 + z * 7, born: this.time });
+      this.sinkingBlocks.push({ x, y, z, age: 0 });
+      this.scorchMarks.push({ x: x + 0.5, z: z + 0.5, y: Math.min(y + 0.6, this.tide.level + 0.1), born: this.time, seed: x * 5 + z * 3 });
       lost += 1;
     }
     if (lost > 0) {
@@ -682,6 +691,9 @@ class Game {
   wisps() {
     const anchors = [];
     this.crumblePuffs = this.crumblePuffs.filter((puff) => this.time - puff.born < 3.2);
+    this.sinkingBlocks = this.sinkingBlocks.filter((block) => block.age < 1.1);
+    if (!this.staged) for (const block of this.sinkingBlocks) block.age += 1 / 60;
+    this.scorchMarks = this.scorchMarks.filter((mark) => this.time - mark.born < 8);
     for (const puff of this.crumblePuffs) anchors.push(puff);
     const lowest = this.relics.lowestDark();
     if (lowest >= 0) {
@@ -740,6 +752,8 @@ class Game {
       weather: this.weather,
       dusk: this.dusk,
       shards: this.shards,
+      sinkingBlocks: this.sinkingBlocks,
+      scorchMarks: this.scorchMarks,
       wisps: this.state === 'win' || this.state === 'lose' ? [] : this.wisps(),
     };
     this.renderer.render(scene);

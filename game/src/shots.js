@@ -55,15 +55,18 @@ export function stageShot(name, game) {
     set(game, 27, 19, 39, B.PRISM, 0);
     set(game, 33, 19, 39, B.PRISM, 0);
     // The dark side of the rule, in frame on the left: a placed stone span at
-    // the waterline with gaps where the tide already took what the light left.
+    // the waterline caught mid-crumble — two gaps still throwing ember bursts,
+    // and one block already sliding under, a scorch glowing where it stood.
     game.tide.level = 9.5;
     for (let x = 6; x <= 14; x++) {
-      if (x === 8 || x === 9 || x === 11) continue; // crumbled into ember
+      if (x === 8 || x === 11) continue; // crumbled into ember
       set(game, x, 9, 30, B.STONE);
     }
-    for (const x of [8, 9, 11]) {
-      game.crumblePuffs.push({ x: x + 0.5, y: 9.7, z: 30.5, count: 14, seed: x * 5, born: 0 });
+    for (const x of [8, 11]) {
+      game.crumblePuffs.push({ x: x + 0.5, y: 9.7, z: 30.5, count: 20, seed: x * 5, born: 0 });
+      game.scorchMarks.push({ x: x + 0.5, z: 30.5, y: 9.6, born: 0, seed: x * 3 });
     }
+    game.sinkingBlocks.push({ x: 8, y: 9, z: 30, age: 0.45 });
     game.recompute();
     // A fourth relic on the far dais keeps the shelf part of the story in frame.
     game.relics.state[5] = 'lit';
@@ -93,14 +96,19 @@ export function stageShot(name, game) {
     set(game, 24, 19, 20, B.PRISM, 0);
     set(game, 24, 19, 29, B.PRISM, 0);
     // Beside the lit span, a placed stone span at the waterline is crumbling:
-    // gaps where the tide took the unlit blocks, embers still lifting off them.
+    // gaps where the tide took the unlit blocks, embers still lifting off them,
+    // one block sliding under and a scorch glowing on the waterline stone. A
+    // mirror the walker set on the span keeps the frame honest about the loop.
     for (let z = 20; z <= 29; z++) {
       if (z === 22 || z === 23 || z === 26) continue;
       set(game, 27, 18, z, B.STONE);
     }
+    set(game, 27, 19, 25, B.MIRROR, 4);
     for (const z of [22, 23, 26]) {
-      game.crumblePuffs.push({ x: 27.5, y: 18.7, z: z + 0.5, count: 14, seed: z * 3, born: 0 });
+      game.crumblePuffs.push({ x: 27.5, y: 18.7, z: z + 0.5, count: 20, seed: z * 3, born: 0 });
+      game.scorchMarks.push({ x: 27.5, z: z + 0.5, y: 18.6, born: 0, seed: z * 7 });
     }
+    game.sinkingBlocks.push({ x: 27, y: 18, z: 22, age: 0.4 });
     game.recompute();
     // At the crest no dark relic is left for the water to take: five burn and
     // one is already gone. The only thing keeping the run alive is the bridge.
@@ -113,7 +121,7 @@ export function stageShot(name, game) {
     game.stats.tideSteps = 12;
     game.stats.mined = 18;
     game.stats.placed = 22;
-    game.stats.lost = 6;
+    game.stats.lost = 3;
     stand(game, 24.5, 24.5, Math.PI, -0.05, 20.02);
     game.fixedCamera = camera(game, [44, 22, 25], [14, 17.5, 25], 64);
     game.ruleBanner = true; // the rule itself, over the crumbling span

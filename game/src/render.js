@@ -325,8 +325,11 @@ export class Renderer {
       const z = Math.floor(key / W) % D;
       const y = Math.floor(key / (W * D));
       const alpha = 0.5 + 0.12 * Math.sin(time * 2.2 + x * 0.7 + z * 0.5);
-      mesh.box(x + 0.5, y + 0.92, z + 0.5, 1, 0.1, 1, [0.55, 0.95, 0.92], 0, alpha + 0.55);
-      mesh.box(x + 0.5, y + 0.42, z + 0.5, 0.82, 0.74, 0.82, [0.3, 0.72, 0.8], 0, 0.9);
+      // A walkable span, not a wire: a thick deck on broad piers, brighter at
+      // the crown so the crossing reads as solid ground from a distance.
+      mesh.box(x + 0.5, y + 0.94, z + 0.5, 1.04, 0.26, 1.04, [0.7, 1.0, 0.97], 0, alpha + 0.9);
+      mesh.box(x + 0.5, y + 0.4, z + 0.5, 0.94, 0.86, 0.94, [0.38, 0.84, 0.92], 0, 1.0);
+      mesh.box(x + 0.5, y + 0.12, z + 0.5, 0.62, 0.3, 0.62, [0.28, 0.66, 0.78], 0, 0.95);
     }
     for (const cell of scene.beamCells) {
       const [x, y, z] = cell;
@@ -430,6 +433,29 @@ export class Renderer {
         mesh.box(x, y, z, 0.075, 0.075, 0.075, [1.0, 0.62, 0.32], i * 0.9, 1.5);
         if (phase > 0.72) mesh.box(x, y, z, 0.16, 0.16, 0.16, [1.0, 0.5, 0.24], 0, 0.75);
       }
+    }
+
+    // Sinking blocks: the shape of what the tide took, dropping and dimming
+    // into ember for a breath, so a crumble is seen as well as counted.
+    for (const block of scene.sinkingBlocks ?? []) {
+      const t = Math.min(1, block.age / 1.1);
+      const drop = t * t * 1.6;
+      const size = 0.94 * (1 - t * 0.55);
+      const ember = 1 - t * 0.7;
+      mesh.fog = plateauMix(block.z + 0.5);
+      mesh.box(block.x + 0.5, block.y + 0.5 - drop, block.z + 0.5, size, size, size,
+        [0.5 + ember * 0.5, 0.32 + ember * 0.3, 0.24], t * 0.6, 0.9);
+    }
+
+    // Scorch marks: a short glowing scar on the waterline stone where a block
+    // crumbled, fading over a few seconds like a coal left on the rim.
+    for (const mark of scene.scorchMarks ?? []) {
+      const age = time - mark.born;
+      const fade = Math.max(0, 1 - age / 8);
+      const flicker = 0.8 + 0.2 * Math.sin(time * 6 + mark.seed);
+      mesh.fog = plateauMix(mark.z);
+      mesh.box(mark.x, mark.y, mark.z, 0.7, 0.06, 0.7, [1.0, 0.5, 0.2], 0, 1.5 * fade * flicker);
+      mesh.box(mark.x, mark.y + 0.05, mark.z, 0.3, 0.05, 0.3, [1.0, 0.8, 0.4], 0, 1.8 * fade * flicker);
     }
 
     // Sun Shards: a bright shard bobbing where the valley hides it, waiting to
