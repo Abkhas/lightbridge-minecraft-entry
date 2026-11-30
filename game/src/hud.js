@@ -568,27 +568,26 @@ export function drawWin(ctx, game) {
   const bannerY = height - 298;
   const bannerH = game.shardCount === 8 ? 306 : 286;
   panel(ctx, 40, bannerY, width - 80, bannerH, 20, 'rgba(34, 22, 16, 0.84)');
-  label(ctx, 'EVERY RELIC BURNS', width / 2, bannerY + 52, 46, '#fff2c8', 'center', 800);
-  label(ctx, `Three days, six relics a day, as ${game.weather.name} crosses ${game.dusk ? DUSK_PHASE.name : 'the high sun'}.`,
-    width / 2, bannerY + 84, 16, 'rgba(255, 240, 205, 0.9)', 'center', 500);
-  for (let i = 0; i < 6; i++) relicDiamond(ctx, width / 2 - 75 + i * 30, bannerY + 110, 10, 'lit');
-  label(ctx, `lit all six in ${formatTime(game.stats.elapsed)} · tide rose ${game.stats.tideSteps} steps`,
-    width / 2, bannerY + 146, 16, GOLD, 'center', 600);
-  label(ctx, `SUN SHARDS ${game.shardCount}/8 · bonus +${(game.shardCount * 200).toLocaleString()} · SCORE ${game.score.toLocaleString()}`,
-    width / 2, bannerY + 172, 15, CYAN, 'center', 600);
-  // The run report: what was mined, built, lost to the tide and how long the water ran.
-  label(ctx, runReport(game), width / 2, bannerY + 226, 14, 'rgba(255, 238, 205, 0.85)', 'center', 500);
-  // The run's grade sits under its numbers; the shardkeeper line keeps its own place.
+  // The rule is the result: the headline names the light the run held, in gold,
+  // and the grade is the line directly under it.
+  label(ctx, `LIGHT HELD ${game.bridges.size}`, width / 2, bannerY + 56, 46, GOLD, 'center', 800);
   const grade = game.grade ?? { label: 'STEADY', note: '' };
-  // The win card's one line about the rule: the floor the light left is gone,
-  // and the tide's take is what the run is graded against.
   label(ctx, `GRADE ${grade.label} — unlit lost ${game.stats.lost ?? 0} · ${grade.note}`,
-    width / 2, bannerY + 200, 16, GOLD_SOFT, 'center', 700);
+    width / 2, bannerY + 86, 16, GOLD_SOFT, 'center', 700);
+  label(ctx, `Three days, six relics a day, as ${game.weather.name} crosses ${game.dusk ? DUSK_PHASE.name : 'the high sun'}.`,
+    width / 2, bannerY + 112, 16, 'rgba(255, 240, 205, 0.9)', 'center', 500);
+  for (let i = 0; i < 6; i++) relicDiamond(ctx, width / 2 - 75 + i * 30, bannerY + 136, 10, 'lit');
+  label(ctx, `lit all six in ${formatTime(game.stats.elapsed)} · tide rose ${game.stats.tideSteps} steps`,
+    width / 2, bannerY + 170, 16, GOLD, 'center', 600);
+  label(ctx, `SUN SHARDS ${game.shardCount}/8 · bonus +${(game.shardCount * 200).toLocaleString()} · SCORE ${game.score.toLocaleString()}`,
+    width / 2, bannerY + 196, 15, CYAN, 'center', 600);
+  // The run report: what was mined, built, lost to the tide and how long the water ran.
+  label(ctx, runReport(game), width / 2, bannerY + 224, 14, 'rgba(255, 238, 205, 0.85)', 'center', 500);
   if (game.shardCount === 8) {
     label(ctx, 'SHARDKEEPER — every sun shard found, none left in the dark',
       width / 2, bannerY + 248, 15, GOLD_SOFT, 'center', 700);
   }
-  label(ctx, 'PRESS R TO WALK IT AGAIN', width / 2, game.shardCount === 8 ? bannerY + 274 : bannerY + 260, 22, '#fff6dc', 'center', 700);
+  label(ctx, 'PRESS R TO WALK IT AGAIN', width / 2, game.shardCount === 8 ? bannerY + 282 : bannerY + 268, 22, '#fff6dc', 'center', 700);
 }
 
 export function drawLose(ctx, game) {

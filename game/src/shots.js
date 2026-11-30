@@ -59,15 +59,18 @@ export function stageShot(name, game) {
     set(game, 7, game.world.heightAt(7, 20) + 1, 20, B.MIRROR, 4);
     set(game, 13, game.world.heightAt(13, 28) + 1, 28, B.MIRROR, 4);
     // The dark side of the rule, at the walker's own feet: the nine unlit blocks
-    // of the stone floor under the bridge go at once — every one bursting into
-    // ember, sliding into the gorge and leaving a scorch, the fall staggered
-    // along the row so the collapse runs out from under the walker. The lit
-    // bridge the walker stands on never crumbles: that is the whole rule.
+    // of the floor around the last lit cell go at once — a three-by-three patch
+    // in front, behind and to both sides of the walker, every one bursting into
+    // ember, sliding into the gorge and leaving a scorch, the fall staggered so
+    // the collapse runs out from under them. The lit bridge never crumbles: it
+    // is the only solid ground left to stand on.
     game.tide.level = 9.5;
-    for (let x = 6; x <= 14; x++) {
-      game.crumblePuffs.push({ x: x + 0.5, y: 9.7, z: 24.5, count: 40, seed: x * 5, born: 0 });
-      game.scorchMarks.push({ x: x + 0.5, z: 24.5, y: 9.6, born: 0, seed: x * 3 });
-      game.sinkingBlocks.push({ x, y: 9, z: 24, age: 0.1 + (x - 6) * 0.09 });
+    for (let x = 9; x <= 11; x++) {
+      for (let z = 28; z <= 30; z++) {
+        game.crumblePuffs.push({ x: x + 0.5, y: 9.7, z: z + 0.5, count: 40, seed: x * 5 + z, born: 0 });
+        game.scorchMarks.push({ x: x + 0.5, z: z + 0.5, y: 9.6, born: 0, seed: x * 3 + z * 2 });
+        game.sinkingBlocks.push({ x, y: 9, z, age: 0.1 + (z - 28) * 0.09 + (x - 9) * 0.03 });
+      }
     }
     game.recompute();
     // Two relics still dark become the fifth and sixth of a strong run; if a
@@ -90,16 +93,17 @@ export function stageShot(name, game) {
     game.stats.placed = 17;
     game.stats.lost = 9;
     // The cover frame drops the Task box and the minimap and carries one line
-    // across the top; the walker is the subject, mid-step on the lit bridge with
-    // the collapse breaking loose under them.
+    // across the top; the walker is the subject, mid-step on the last lit cell
+    // with the collapse breaking loose on every side of their footing.
     game.cover = true;
     game.toast = null;
-    stand(game, 10, 24.5, 0, -0.02, 11.02);
+    stand(game, 10, 30.5, 0, -0.02, 11.02);
     game.player.walkPhase = Math.PI / 2; // frozen mid-stride
-    // The camera sits low off the gorge's west side, level with the bridge, so
-    // the stone breaking loose beneath the walker reads under their feet rather
-    // than behind a deck.
-    game.fixedCamera = camera(game, [3.5, 10.3, 24], [10, 10.5, 24.5], 54);
+    // The camera stays close and low off the gorge's east side, level with the
+    // bridge, so the stone breaking loose around the walker reads under their
+    // feet rather than behind a deck — and so no rock spire stands between the
+    // lens and the falling ground.
+    game.fixedCamera = camera(game, [16, 10.3, 30], [10, 10.5, 30.5], 54);
     return;
   }
 
@@ -112,16 +116,18 @@ export function stageShot(name, game) {
     set(game, 24, 19, 29, B.PRISM, 0);
     // Turn the ruins crystal north so its own span does not double the held count.
     game.world.set(24, 10, 17, B.CRYSTAL, 5);
-    // Under the walker's own feet the unlit blocks go: the ten stacked directly
-    // beneath the lit deck burst into ember, slide out from under the bridge and
-    // leave a scorch, the fall staggered along the span so the collapse runs out
-    // from under the walker. A mirror the walker set on the same line keeps the
-    // frame honest about the loop — and keeps MIRRORS off zero while it goes.
-    for (let z = 20; z <= 29; z++) {
-      game.crumblePuffs.push({ x: 24.5, y: 18.7, z: z + 0.5, count: 40, seed: z * 3, born: 0 });
-      game.scorchMarks.push({ x: 24.5, z: z + 0.5, y: 18.2, born: 0, seed: z * 7 });
-      game.sinkingBlocks.push({ x: 24, y: 18, z, age: 0.1 + (z - 20) * 0.08 });
-    }
+    // Under the walker's own feet the unlit ground goes: a three-by-three patch
+    // around the last lit cell, plus one more ahead, burst into ember, slide out
+    // from under the bridge and leave a scorch — in front, behind and to both
+    // sides, the fall staggered so the collapse runs out from under the walker.
+    // A mirror the walker set on the same span keeps MIRRORS off zero while it
+    // goes.
+    const crestFall = [[23, 26], [24, 26], [25, 26], [23, 27], [24, 27], [25, 27], [23, 28], [24, 28], [25, 28], [24, 25]];
+    crestFall.forEach(([x, z], i) => {
+      game.crumblePuffs.push({ x: x + 0.5, y: 18.7, z: z + 0.5, count: 40, seed: x * 3 + z * 7, born: 0 });
+      game.scorchMarks.push({ x: x + 0.5, z: z + 0.5, y: 18.2, born: 0, seed: x * 7 + z * 3 });
+      game.sinkingBlocks.push({ x, y: 18, z, age: 0.1 + i * 0.08 });
+    });
     set(game, 27, 19, 25, B.MIRROR, 4);
     game.recompute();
     // At the crest no dark relic is left for the water to take: five burn and
@@ -139,9 +145,9 @@ export function stageShot(name, game) {
     game.stats.mined = 18;
     game.stats.placed = 22;
     game.stats.lost = 10;
-    stand(game, 24.5, 24.5, 0, -0.05, 20.02);
+    stand(game, 24.5, 28.5, 0, -0.05, 20.02);
     game.player.walkPhase = Math.PI / 2; // frozen mid-stride
-    game.fixedCamera = camera(game, [17.5, 19.2, 30.5], [24.5, 19.9, 24.5], 54);
+    game.fixedCamera = camera(game, [17.5, 19.2, 30.5], [24.5, 19.9, 28.5], 54);
     game.ruleBanner = true; // the rule itself, over the crumbling span
     game.toast = null;
     return;
