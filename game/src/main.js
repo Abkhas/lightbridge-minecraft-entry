@@ -3,7 +3,7 @@
 // link prisms into walkable light bridges, and race the dark tide to the six
 // Sun Relics. This file owns the state, the loop and the clicks that change it.
 
-import { World, B, BLOCK_DEFS, DIRS, PILLARS, PLATEAU_Z0, CHASM_Z0, CHASM_Z1, W, H, D, SPAWN } from './world.js';
+import { World, B, BLOCK_DEFS, DIRS, PILLARS, PLATEAU_Z0, CHASM_Z0, CHASM_Z1, W, H, D, SPAWN, idx } from './world.js';
 import { Renderer } from './render.js';
 import { Player, clampPitch } from './player.js';
 import { Relics, RELIC_NAMES } from './relics.js';
@@ -71,9 +71,11 @@ class Game {
     this.bridges = new Set();
     this.beamCells = [];
     this.placements = [];
+    this.placedBlocks = new Set(); // cells the walker built; the tide judges these
+    this.crumblePuffs = []; // short ember bursts where the light let go
     this.toast = null;
     this.aimHint = null;
-    this.stats = { elapsed: 0, tideSteps: 0, mined: 0 };
+    this.stats = { elapsed: 0, tideSteps: 0, mined: 0, placed: 0, lost: 0 };
     this.time = 0;
     this.staged = false;
     this.paused = false;
@@ -135,7 +137,9 @@ class Game {
     this.counts.stone = Infinity;
     this.selected = 0;
     this.facing = 4;
-    this.stats = { elapsed: 0, tideSteps: 0, mined: 0 };
+    this.stats = { elapsed: 0, tideSteps: 0, mined: 0, placed: 0, lost: 0 };
+    this.placedBlocks = new Set();
+    this.crumblePuffs = [];
     this.toast = null;
     this.weather = weatherAt(0);
     this.dusk = false;
@@ -357,6 +361,7 @@ class Game {
       return;
     }
     this.world.set(hit.x, hit.y, hit.z, B.AIR);
+    this.placedBlocks.delete(idx(hit.x, hit.y, hit.z));
     this.stats.mined += 1;
     if (id === B.ORE || id === B.CRYSTAL) {
       this.counts.crystal += 1;
@@ -389,6 +394,8 @@ class Game {
       return;
     }
     this.world.set(x, y, z, PLACEABLE[item.id], this.facing);
+    this.placedBlocks.add(idx(x, y, z));
+    this.stats.placed += 1;
     if (this.counts[item.id] !== Infinity) this.counts[item.id] -= 1;
     this.audio.place();
     this.recompute();
@@ -412,6 +419,51 @@ class Game {
 
   say(text) {
     this.toast = { text, time: 3.4 };
+  }
+
+  /** Light holds. Every tide step, a placed block the light leaves at or below
+   * the water crumbles into ember: no live beam on it, and it does not glow
+   * itself. Terrain, relic pillars and the light bridge never crumble, at most
+   * four blocks go per step, and never the block under the walker's feet. */
+  crumbleUnlit() {
+    const lit = new Set(this.beamCells.map(([x, y, z]) => idx(x, y, z)));
+    const p = this.player;
+    const feetY = Math.floor(p.y - 0.5);
+    const feet = new Set();
+    for (const dx of [-0.29, 0.29]) {
+      for (const dz of [-0.29, 0.29]) {
+        feet.add(idx(Math.floor(p.x + dx), feetY, Math.floor(p.z + dz)));
+      }
+    }
+    const topY = Math.min(H - 1, Math.floor(this.tide.level));
+    const victims = [];
+    for (let y = 0; y <= topY; y++) {
+      for (let z = 0; z < D; z++) {
+        for (let x = 0; x < W; x++) {
+          const key = idx(x, y, z);
+          if (!this.placedBlocks.has(key)) continue; // world stone and pillars hold
+          if (this.bridges.has(key) || lit.has(key)) continue; // the light bridge holds
+          const id = this.world.get(x, y, z);
+          if (BLOCK_DEFS[id]?.glow) continue; // crystal, lantern, prism, ember lamp hold
+          if (feet.has(key)) continue; // the block under the walker's feet holds
+          victims.push([x, y, z]);
+        }
+      }
+    }
+    let lost = 0;
+    for (const [x, y, z] of victims) {
+      if (lost >= 4) break;
+      this.world.set(x, y, z, B.AIR);
+      this.placedBlocks.delete(idx(x, y, z));
+      this.crumblePuffs.push({ x: x + 0.5, y: y + 0.7, z: z + 0.5, count: 16, seed: x * 3 + z * 7, born: this.time });
+      lost += 1;
+    }
+    if (lost > 0) {
+      this.stats.lost += lost;
+      this.say(`the tide takes ${lost} unlit block${lost === 1 ? '' : 's'}`);
+      this.audio.mine();
+      this.recompute();
+    }
   }
 
   /** Re-trace the sunlight: bridges, lit relics, and what the HUD reports. */
@@ -588,6 +640,7 @@ class Game {
     if (tide.stepped) {
       this.stats.tideSteps = this.tide.steps;
       this.audio.tide();
+      this.crumbleUnlit(); // light holds: what the beam and glow leave, the tide takes
     }
     if (tide.taken >= 0) {
       this.lastTaken = { index: tide.taken, day: this.day, level: this.tide.level };
@@ -624,9 +677,12 @@ class Game {
     return { label: 'STEADY', note: 'all six relics woke before the water' };
   }
 
-  /** Ember wisps pool at the lowest dark relic and over unbridged gorge. */
+  /** Ember wisps pool at the lowest dark relic and over unbridged gorge, and
+   * drift briefly where a block just crumbled into ember. */
   wisps() {
     const anchors = [];
+    this.crumblePuffs = this.crumblePuffs.filter((puff) => this.time - puff.born < 3.2);
+    for (const puff of this.crumblePuffs) anchors.push(puff);
     const lowest = this.relics.lowestDark();
     if (lowest >= 0) {
       const pillar = PILLARS[lowest];

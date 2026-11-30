@@ -4,10 +4,12 @@
 // at its crest under Ember Rain, and the win card with all eight shards. Nothing
 // here runs during normal play.
 
-import { B } from './world.js';
+import { B, idx } from './world.js';
 
 function set(game, x, y, z, id, facing = 0) {
   game.world.set(x, y, z, id, facing);
+  // Staged blocks count as the walker's own, so the light-holds rule reads true.
+  game.placedBlocks.add(idx(x, y, z));
 }
 
 /** A sun crystal on the north rim, standing on the ground, aimed south down the gorge. */
@@ -52,22 +54,34 @@ export function stageShot(name, game) {
     set(game, 24, 19, 39, B.MIRROR, 0);
     set(game, 27, 19, 39, B.PRISM, 0);
     set(game, 33, 19, 39, B.PRISM, 0);
+    // The dark side of the rule, in frame on the left: a placed stone span at
+    // the waterline with gaps where the tide already took what the light left.
+    game.tide.level = 9.5;
+    for (let x = 6; x <= 14; x++) {
+      if (x === 8 || x === 9 || x === 11) continue; // crumbled into ember
+      set(game, x, 9, 30, B.STONE);
+    }
+    for (const x of [8, 9, 11]) {
+      game.crumblePuffs.push({ x: x + 0.5, y: 9.7, z: 30.5, count: 14, seed: x * 5, born: 0 });
+    }
     game.recompute();
     // A fourth relic on the far dais keeps the shelf part of the story in frame.
     game.relics.state[5] = 'lit';
-    game.tide.level = 6.4;
     game.tide.timer = 7.2;
     game.tide.steps = 2;
     game.counts.mirror = 9;
     game.counts.prism = 8;
     game.counts.crystal = 4;
     game.stats.elapsed = 26;
+    game.stats.mined = 12;
+    game.stats.placed = 17;
+    game.stats.lost = 3;
     // The cover frame drops the Task box and the minimap and carries one line
     // across the top; the walker stands on the lit bridge looking up the shelf.
     game.cover = true;
     game.toast = null;
     stand(game, 30.5, 39.5, -Math.PI / 2, -0.02, 20.02);
-    game.fixedCamera = camera(game, [17, 22, 31], [29, 18.5, 40], 66);
+    game.fixedCamera = camera(game, [10, 21, 15], [30, 15, 38], 70);
     return;
   }
 
@@ -78,6 +92,15 @@ export function stageShot(name, game) {
     set(game, 24, 19, 17, B.CRYSTAL, 4);
     set(game, 24, 19, 20, B.PRISM, 0);
     set(game, 24, 19, 29, B.PRISM, 0);
+    // Beside the lit span, a placed stone span at the waterline is crumbling:
+    // gaps where the tide took the unlit blocks, embers still lifting off them.
+    for (let z = 20; z <= 29; z++) {
+      if (z === 22 || z === 23 || z === 26) continue;
+      set(game, 27, 18, z, B.STONE);
+    }
+    for (const z of [22, 23, 26]) {
+      game.crumblePuffs.push({ x: 27.5, y: 18.7, z: z + 0.5, count: 14, seed: z * 3, born: 0 });
+    }
     game.recompute();
     // At the crest no dark relic is left for the water to take: five burn and
     // one is already gone. The only thing keeping the run alive is the bridge.
@@ -88,9 +111,13 @@ export function stageShot(name, game) {
     // Ember Rain (weather index 3): the crest is staged under falling embers.
     game.stats.elapsed = 138;
     game.stats.tideSteps = 12;
+    game.stats.mined = 18;
+    game.stats.placed = 22;
+    game.stats.lost = 6;
     stand(game, 24.5, 24.5, Math.PI, -0.05, 20.02);
     game.fixedCamera = camera(game, [44, 22, 25], [14, 17.5, 25], 64);
-    game.toast = { text: 'the tide crests under the ember rain', time: 3.4 };
+    game.ruleBanner = true; // the rule itself, over the crumbling span
+    game.toast = null;
     return;
   }
 
@@ -106,6 +133,11 @@ export function stageShot(name, game) {
     game.tide.steps = 9;
     game.stats.elapsed = 140;
     game.stats.tideSteps = 9;
+    // The numbers the run report line reads out on the card.
+    game.stats.mined = 34;
+    game.stats.placed = 26;
+    game.stats.lost = 4;
+    game.counts.mirrorPlaced = 6;
     stand(game, 30, 38, Math.PI, -0.1);
     game.fixedCamera = camera(game, [23, 24, 32], [33, 16, 43], 66);
     game.toast = null;

@@ -21,6 +21,12 @@ function formatTime(seconds) {
   return `${String(Math.floor(whole / 60)).padStart(2, '0')}:${String(whole % 60).padStart(2, '0')}`;
 }
 
+/** One run report line shared by the win and loss cards. */
+function runReport(game) {
+  const stats = game.stats ?? {};
+  return `mined ${stats.mined ?? 0} · placed ${stats.placed ?? 0} · mirrors ${game.counts.mirrorPlaced} · unlit lost ${stats.lost ?? 0} · tide steps ${stats.tideSteps ?? 0}`;
+}
+
 /** Where the three boon cards sit, shared by the drawing and the click handler. */
 export function boonCardRects(width, height) {
   const cardW = 300;
@@ -333,10 +339,12 @@ export function drawHUD(ctx, game) {
     ctx.fill();
   }
 
-  // The tide, top centre.
+  // The tide, top centre; when the water has taken unlit blocks, the panel
+  // grows two lines: the count and the one-line cause.
   const tideWidth = 300;
   const tideX = width / 2 - tideWidth / 2;
-  panel(ctx, tideX - 16, 20 + top, tideWidth + 32, 86, 14);
+  const unlitLost = game.stats.lost ?? 0;
+  panel(ctx, tideX - 16, 20 + top, tideWidth + 32, unlitLost > 0 ? 122 : 86, 14);
   const interval = game.tide.interval ?? TIDE_INTERVAL;
   const fraction = Math.min(1, game.tide.countdown / interval);
   label(ctx, 'DARK TIDE', tideX, 43 + top, 12, 'rgba(202, 170, 236, 0.9)', 'left', 700);
@@ -354,6 +362,10 @@ export function drawHUD(ctx, game) {
   // The sky names its weather and its phase so both are part of the run.
   label(ctx, `${game.weather.name} · ${game.dusk ? DUSK_PHASE.name : 'High Sun'}`, tideX, 96 + top, 11,
     game.dusk ? '#ffb27a' : 'rgba(210, 186, 240, 0.75)', 'left', 600);
+  if (unlitLost > 0) {
+    label(ctx, `UNLIT LOST ${unlitLost}`, tideX, 114 + top, 12, '#ff9d6b', 'left', 700);
+    label(ctx, 'the tide takes what the light leaves', tideX, 130 + top, 11, 'rgba(240, 200, 170, 0.8)', 'left', 500);
+  }
 
   // Minimap, top right; the cover leaves it out to give the scene air.
   if (!cover) {
@@ -408,6 +420,12 @@ export function drawHUD(ctx, game) {
     ctx.globalAlpha = 1;
   }
 
+  // The staged crest carries the rule itself, where the crumble is in frame.
+  if (game.ruleBanner) {
+    panel(ctx, width / 2 - 268, 128, 536, 44, 12, 'rgba(32, 20, 44, 0.82)');
+    label(ctx, 'LIGHT HOLDS · the tide takes what the light leaves', width / 2, 156, 17, GOLD_SOFT, 'center', 700);
+  }
+
   if (game.paused) {
     ctx.fillStyle = 'rgba(16, 10, 24, 0.55)';
     ctx.fillRect(0, 0, width, game.viewport.height);
@@ -443,17 +461,18 @@ export function drawTitle(ctx, game, time) {
 
   label(ctx, 'a voxel valley of sun, mirrors and a rising dark', width / 2, 272, 21,
     'rgba(255, 233, 190, 0.92)', 'center', 500);
+  label(ctx, 'LIGHT HOLDS what the sun leaves, the tide takes', width / 2, 298, 15, '#ffb27a', 'center', 700);
 
   // Three short lines: enough to start playing, little enough to see the valley.
-  panel(ctx, width / 2 - 300, 306, 600, 150, 16, 'rgba(28, 18, 40, 0.58)');
+  panel(ctx, width / 2 - 300, 318, 600, 150, 16, 'rgba(28, 18, 40, 0.58)');
   const lines = [
     ['MINE', 'crystals, bend mirrors, link prisms into a light bridge'],
     ['CROSS', 'that bridge to the six relics — one waits on the far shelf'],
     ['BEAT', 'the dark tide, then wake all six again on a faster day'],
   ];
   lines.forEach(([verb, rest], i) => {
-    label(ctx, verb, width / 2 - 268, 344 + i * 36, 15, GOLD, 'left', 700);
-    label(ctx, rest, width / 2 - 178, 344 + i * 36, 15, 'rgba(255, 240, 212, 0.88)', 'left', 500);
+    label(ctx, verb, width / 2 - 268, 356 + i * 36, 15, GOLD, 'left', 700);
+    label(ctx, rest, width / 2 - 178, 356 + i * 36, 15, 'rgba(255, 240, 212, 0.88)', 'left', 500);
   });
 
   const pulse = 0.8 + 0.2 * Math.sin(time * 3);
@@ -547,7 +566,7 @@ export function drawWin(ctx, game) {
   // grove and beacon tower stay in view above it while the run's numbers sit
   // only where the hotbar and task panel used to be.
   const bannerY = height - 298;
-  const bannerH = 286;
+  const bannerH = game.shardCount === 8 ? 306 : 286;
   panel(ctx, 40, bannerY, width - 80, bannerH, 20, 'rgba(34, 22, 16, 0.84)');
   label(ctx, 'EVERY RELIC BURNS', width / 2, bannerY + 52, 46, '#fff2c8', 'center', 800);
   label(ctx, `Three days, six relics a day, as ${game.weather.name} crosses ${game.dusk ? DUSK_PHASE.name : 'the high sun'}.`,
@@ -557,14 +576,16 @@ export function drawWin(ctx, game) {
     width / 2, bannerY + 146, 16, GOLD, 'center', 600);
   label(ctx, `SUN SHARDS ${game.shardCount}/8 · bonus +${(game.shardCount * 200).toLocaleString()} · SCORE ${game.score.toLocaleString()}`,
     width / 2, bannerY + 172, 15, CYAN, 'center', 600);
+  // The run report: what was mined, built, lost to the tide and how long the water ran.
+  label(ctx, runReport(game), width / 2, bannerY + 226, 14, 'rgba(255, 238, 205, 0.85)', 'center', 500);
   // The run's grade sits under its numbers; the shardkeeper line keeps its own place.
   const grade = game.grade ?? { label: 'STEADY', note: '' };
   label(ctx, `GRADE ${grade.label} — ${grade.note}`, width / 2, bannerY + 200, 16, GOLD_SOFT, 'center', 700);
   if (game.shardCount === 8) {
     label(ctx, 'SHARDKEEPER — every sun shard found, none left in the dark',
-      width / 2, bannerY + 226, 15, GOLD_SOFT, 'center', 700);
+      width / 2, bannerY + 248, 15, GOLD_SOFT, 'center', 700);
   }
-  label(ctx, 'PRESS R TO WALK IT AGAIN', width / 2, bannerY + 260, 22, '#fff6dc', 'center', 700);
+  label(ctx, 'PRESS R TO WALK IT AGAIN', width / 2, game.shardCount === 8 ? bannerY + 274 : bannerY + 260, 22, '#fff6dc', 'center', 700);
 }
 
 export function drawLose(ctx, game) {
@@ -577,6 +598,7 @@ export function drawLose(ctx, game) {
     width / 2, height / 2 - 70, 17, GOLD, 'center', 700);
   label(ctx, `time ${formatTime(game.stats.elapsed)} · blocks mined ${game.stats.mined} · tide steps ${game.stats.tideSteps}`,
     width / 2, height / 2 - 30, 16, 'rgba(236, 220, 255, 0.9)', 'center', 500);
+  label(ctx, runReport(game), width / 2, height / 2 - 8, 14, 'rgba(222, 204, 244, 0.85)', 'center', 500);
   ctx.fillStyle = 'rgba(122, 82, 168, 0.35)';
   ctx.fillRect(width / 2 - 270, height / 2 + 4, 540, 2);
   label(ctx, `SCORE ${game.score.toLocaleString()}`, width / 2, height / 2 + 50, 30, '#fff2c8', 'center', 800);
