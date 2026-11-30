@@ -177,9 +177,12 @@ class Game {
     }
   }
 
-  /** The run's score: relics held, days cleared, shards found, and blocks mined. */
+  /** The run's score: relics held, days cleared, shards found, and blocks mined,
+   * less the unlit floor the tide took. */
   get score() {
-    return this.daysCleared * 1000 + this.relics.litCount * 120 + this.shardCount * 200 + this.stats.mined * 2;
+    let score = this.daysCleared * 1000 + this.relics.litCount * 120 + this.shardCount * 200 + this.stats.mined * 2;
+    score -= this.stats.lost * 25;
+    return score;
   }
 
   get shardCount() {
@@ -428,17 +431,10 @@ class Game {
   /** Light holds. Every tide step, a placed block the light leaves at or below
    * the water crumbles into ember: no live beam on it, and it does not glow
    * itself. Terrain, relic pillars and the light bridge never crumble, at most
-   * four blocks go per step, and never the block under the walker's feet. */
+   * four blocks go per step. Unlit floor isn't floor, including under the
+   * walker's feet: only the lit bridge holds them up. */
   crumbleUnlit() {
     const lit = new Set(this.beamCells.map(([x, y, z]) => idx(x, y, z)));
-    const p = this.player;
-    const feetY = Math.floor(p.y - 0.5);
-    const feet = new Set();
-    for (const dx of [-0.29, 0.29]) {
-      for (const dz of [-0.29, 0.29]) {
-        feet.add(idx(Math.floor(p.x + dx), feetY, Math.floor(p.z + dz)));
-      }
-    }
     const topY = Math.min(H - 1, Math.floor(this.tide.level));
     const victims = [];
     for (let y = 0; y <= topY; y++) {
@@ -449,7 +445,6 @@ class Game {
           if (this.bridges.has(key) || lit.has(key)) continue; // the light bridge holds
           const id = this.world.get(x, y, z);
           if (BLOCK_DEFS[id]?.glow) continue; // crystal, lantern, prism, ember lamp hold
-          if (feet.has(key)) continue; // the block under the walker's feet holds
           victims.push([x, y, z]);
         }
       }

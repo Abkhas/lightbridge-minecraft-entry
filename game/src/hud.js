@@ -580,7 +580,10 @@ export function drawWin(ctx, game) {
   label(ctx, runReport(game), width / 2, bannerY + 226, 14, 'rgba(255, 238, 205, 0.85)', 'center', 500);
   // The run's grade sits under its numbers; the shardkeeper line keeps its own place.
   const grade = game.grade ?? { label: 'STEADY', note: '' };
-  label(ctx, `GRADE ${grade.label} — ${grade.note}`, width / 2, bannerY + 200, 16, GOLD_SOFT, 'center', 700);
+  // The win card's one line about the rule: the floor the light left is gone,
+  // and the tide's take is what the run is graded against.
+  label(ctx, `GRADE ${grade.label} — unlit lost ${game.stats.lost ?? 0} · ${grade.note}`,
+    width / 2, bannerY + 200, 16, GOLD_SOFT, 'center', 700);
   if (game.shardCount === 8) {
     label(ctx, 'SHARDKEEPER — every sun shard found, none left in the dark',
       width / 2, bannerY + 248, 15, GOLD_SOFT, 'center', 700);
