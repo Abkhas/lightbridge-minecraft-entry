@@ -54,19 +54,18 @@ export function stageShot(name, game) {
     set(game, 24, 19, 39, B.MIRROR, 0);
     set(game, 27, 19, 39, B.PRISM, 0);
     set(game, 33, 19, 39, B.PRISM, 0);
-    // The dark side of the rule, in frame on the left: a placed stone span at
-    // the waterline caught mid-crumble — two gaps still throwing ember bursts,
-    // and one block already sliding under, a scorch glowing where it stood.
+    // The dark side of the rule, in frame on the left: the whole placed stone
+    // span at the waterline caught mid-crumble — every block bursting into
+    // ember, sliding under and leaving a scorch, the fall staggered left to
+    // right so the collapse sweeps like a wave. The surge takes the whole span
+    // at once, not a gap or two: the light is what holds a span, and none of
+    // this one was lit.
     game.tide.level = 9.5;
     for (let x = 6; x <= 14; x++) {
-      if (x === 8 || x === 11) continue; // crumbled into ember
-      set(game, x, 9, 30, B.STONE);
-    }
-    for (const x of [8, 11]) {
-      game.crumblePuffs.push({ x: x + 0.5, y: 9.7, z: 30.5, count: 20, seed: x * 5, born: 0 });
+      game.crumblePuffs.push({ x: x + 0.5, y: 9.7, z: 30.5, count: 40, seed: x * 5, born: 0 });
       game.scorchMarks.push({ x: x + 0.5, z: 30.5, y: 9.6, born: 0, seed: x * 3 });
+      game.sinkingBlocks.push({ x, y: 9, z: 30, age: 0.1 + (x - 6) * 0.09 });
     }
-    game.sinkingBlocks.push({ x: 8, y: 9, z: 30, age: 0.45 });
     game.recompute();
     // A fourth relic on the far dais keeps the shelf part of the story in frame.
     game.relics.state[5] = 'lit';
@@ -78,13 +77,13 @@ export function stageShot(name, game) {
     game.stats.elapsed = 26;
     game.stats.mined = 12;
     game.stats.placed = 17;
-    game.stats.lost = 3;
+    game.stats.lost = 9;
     // The cover frame drops the Task box and the minimap and carries one line
     // across the top; the walker stands on the lit bridge looking up the shelf.
     game.cover = true;
     game.toast = null;
-    stand(game, 30.5, 39.5, -Math.PI / 2, -0.02, 20.02);
-    game.fixedCamera = camera(game, [10, 21, 15], [30, 15, 38], 70);
+    stand(game, 30.5, 39.5, Math.PI / 2, -0.02, 20.02);
+    game.fixedCamera = camera(game, [10, 27, 14], [30, 9, 38], 70);
     return;
   }
 
@@ -95,20 +94,17 @@ export function stageShot(name, game) {
     set(game, 24, 19, 17, B.CRYSTAL, 4);
     set(game, 24, 19, 20, B.PRISM, 0);
     set(game, 24, 19, 29, B.PRISM, 0);
-    // Beside the lit span, a placed stone span at the waterline is crumbling:
-    // gaps where the tide took the unlit blocks, embers still lifting off them,
-    // one block sliding under and a scorch glowing on the waterline stone. A
-    // mirror the walker set on the span keeps the frame honest about the loop.
+    // Beside the lit span, the whole placed stone span at the waterline is
+    // mid-crumble: every block bursting into ember, sliding under and leaving a
+    // scorch, the fall staggered along the span so it sweeps like a wave. A
+    // mirror the walker set on the span's line keeps the frame honest about the
+    // loop — and keeps MIRRORS off zero while the stone goes under.
     for (let z = 20; z <= 29; z++) {
-      if (z === 22 || z === 23 || z === 26) continue;
-      set(game, 27, 18, z, B.STONE);
+      game.crumblePuffs.push({ x: 27.5, y: 18.7, z: z + 0.5, count: 40, seed: z * 3, born: 0 });
+      game.scorchMarks.push({ x: 27.5, z: z + 0.5, y: 18.6, born: 0, seed: z * 7 });
+      game.sinkingBlocks.push({ x: 27, y: 18, z, age: 0.1 + (z - 20) * 0.08 });
     }
     set(game, 27, 19, 25, B.MIRROR, 4);
-    for (const z of [22, 23, 26]) {
-      game.crumblePuffs.push({ x: 27.5, y: 18.7, z: z + 0.5, count: 20, seed: z * 3, born: 0 });
-      game.scorchMarks.push({ x: 27.5, z: z + 0.5, y: 18.6, born: 0, seed: z * 7 });
-    }
-    game.sinkingBlocks.push({ x: 27, y: 18, z: 22, age: 0.4 });
     game.recompute();
     // At the crest no dark relic is left for the water to take: five burn and
     // one is already gone. The only thing keeping the run alive is the bridge.
@@ -121,8 +117,8 @@ export function stageShot(name, game) {
     game.stats.tideSteps = 12;
     game.stats.mined = 18;
     game.stats.placed = 22;
-    game.stats.lost = 3;
-    stand(game, 24.5, 24.5, Math.PI, -0.05, 20.02);
+    game.stats.lost = 10;
+    stand(game, 24.5, 24.5, -Math.PI / 2, -0.05, 20.02);
     game.fixedCamera = camera(game, [44, 22, 25], [14, 17.5, 25], 64);
     game.ruleBanner = true; // the rule itself, over the crumbling span
     game.toast = null;

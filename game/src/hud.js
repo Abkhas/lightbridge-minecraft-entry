@@ -363,7 +363,7 @@ export function drawHUD(ctx, game) {
   label(ctx, `${game.weather.name} · ${game.dusk ? DUSK_PHASE.name : 'High Sun'}`, tideX, 96 + top, 11,
     game.dusk ? '#ffb27a' : 'rgba(210, 186, 240, 0.75)', 'left', 600);
   if (unlitLost > 0) {
-    label(ctx, `UNLIT LOST ${unlitLost}`, tideX, 114 + top, 12, '#ff9d6b', 'left', 700);
+    label(ctx, `UNLIT LOST ${unlitLost}`, tideX, 114 + top, 16, '#ff9d6b', 'left', 800);
     label(ctx, 'the tide takes what the light leaves', tideX, 130 + top, 11, 'rgba(240, 200, 170, 0.8)', 'left', 500);
   }
 

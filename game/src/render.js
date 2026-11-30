@@ -440,7 +440,7 @@ export class Renderer {
     for (const block of scene.sinkingBlocks ?? []) {
       const t = Math.min(1, block.age / 1.1);
       const drop = t * t * 1.6;
-      const size = 0.94 * (1 - t * 0.55);
+      const size = 0.94 * (1 - t * 0.35);
       const ember = 1 - t * 0.7;
       mesh.fog = plateauMix(block.z + 0.5);
       mesh.box(block.x + 0.5, block.y + 0.5 - drop, block.z + 0.5, size, size, size,
